@@ -1,8 +1,9 @@
 # 项目路线图
 
-## 当前阶段：开发前规格设计
+## 当前阶段：开发前 / 首个 Spec 审阅
 
 - 完成项目宪章、协作工作流和 SDD 模板；
+- 已于 2026-08-21 完成开发前技术架构评审，基线见 [`tech-stack.md`](tech-stack.md) 和 [`/.ai/decisions/`](../.ai/decisions/)；
 - 与用户审阅 `spec-001-job-evaluation-mvp`；
 - 解决 Spec 中会影响实现的开放问题；
 - 用户批准后再制定技术 Plan 和实施交接。

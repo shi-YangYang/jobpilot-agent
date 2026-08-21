@@ -1,42 +1,178 @@
-# 技术栈与约束
+# 技术栈与架构基线
 
-> 当前为开发前技术基线。具体版本、依赖和部署方式必须在已批准 Spec 的 `plan.md` 中确定。
+> 状态：`Accepted`。本基线于 2026-08-21 在开发前架构评审中由用户确认，不代表任何功能 Spec 已获批准，也不授权开始业务实现。
+
+## 当前状态
+
+- 仓库尚未初始化前后端工程，没有可运行的应用；
+- `spec-001-job-evaluation-mvp` 仍为 `Draft`；
+- 本文固定跨功能技术边界，具体业务实现仍须经过 `Spec → 用户批准 → Plan → 实施 → 独立验收`；
+- 版本号的精确补丁版本应在初始化工程时选择当时仍受支持的稳定版本，并写入锁文件与版本文件。
+
+## 产品运行形态
+
+- MVP 是本地单用户 Web 应用，不包含注册、登录、账号体系或多租户；
+- 前端、后端和 PostgreSQL 全部通过 Docker Compose 运行；
+- 开发配置使用 Bind Mount 和热更新，运行配置使用多阶段构建产生的不可变镜像；
+- 生产式运行只把 Nginx 映射到宿主机 `127.0.0.1`，FastAPI 和 PostgreSQL 仅在 Docker 内部网络可访问；
+- Nginx 提供 Vue 静态资源，并将 `/api` 反向代理到 FastAPI；开发环境由 Vite Dev Server 使用同一路径代理 API。
+
+相关决策：[DEC-001](../.ai/decisions/DEC-001-local-container-runtime.md)。
+
+## 总体架构
+
+```mermaid
+flowchart LR
+    U[本地用户浏览器] -->|localhost| G[Nginx / Vite]
+    G -->|/api| API[FastAPI 模块化单体]
+    API --> APP[(PostgreSQL 业务表)]
+    API --> Q[单进程异步任务队列]
+    Q --> LG[单一 LangGraph Workflow]
+    LG --> CP[(PostgreSQL Checkpointer)]
+    LG --> PA[项目 LLMProvider Protocol]
+    PA --> LLM[OpenAI-compatible Provider]
+    LG -->|Schema 校验后的结果| APP
+    U -->|轮询任务状态与结果| G
+```
+
+### 代码组织
+
+- 仓库采用前后端单仓结构，业务后端是模块化单体，不拆微服务；
+- 后端优先按业务能力组织模块，例如 `evaluation`、`resume`、`position` 和 `providers`；
+- 模块内部只在确有职责时创建 router、service、repository、schema 等文件，不创建空层；
+- ORM 模型、领域/应用逻辑和 Pydantic API Schema 相互分离；
+- 跨模块共享代码进入最小化的 `shared` 区域，禁止演变成无边界杂物目录。
 
 ## 前端
 
-- Vue 3；
-- TypeScript，严格模式；
-- Pinia；
-- 具体构建工具、UI 组件库和测试框架待技术 Plan 确认。
+| 类别 | 已确认选择 | 约束 |
+| --- | --- | --- |
+| 运行时 | Node.js 24 LTS | 镜像、CI 与 `.node-version` 使用同一版本线 |
+| 包管理 | pnpm | 固定 `packageManager`，提交 `pnpm-lock.yaml`，CI 使用冻结锁文件 |
+| 框架 | Vue 3 SPA + Vite | Composition API、`<script setup>`、Vue Router |
+| 类型 | TypeScript `strict: true` | 初期不额外启用 `noUncheckedIndexedAccess`、`exactOptionalPropertyTypes` 等激进标志；CI 执行 `vue-tsc --noEmit` |
+| 状态 | Pinia + TanStack Vue Query | Pinia 只管理跨页面客户端状态；Vue Query 管理服务端查询、缓存、轮询与失效 |
+| UI | Element Plus | 按需引入；统一设计 Token；不为所有组件创建无意义包装层 |
+| API | `openapi-typescript` + `openapi-fetch` | 使用原生 Fetch，不引入 Axios；生成文件禁止手工修改 |
+| 质量 | ESLint Flat Config + `eslint-plugin-vue` + `typescript-eslint/recommendedTypeChecked` + Prettier | Prettier 独立运行，不通过 ESLint 插件执行 |
+| 测试 | Vitest + Vue Test Utils + MSW | 关注 DOM、交互和 HTTP 边界，不依赖大面积 Snapshot |
+| E2E | Playwright | 首版 CI 使用 Chromium；失败时保存 Trace、截图和报告 |
+
+相关决策：[DEC-002](../.ai/decisions/DEC-002-runtime-and-dependencies.md)、[DEC-005](../.ai/decisions/DEC-005-quality-testing-and-release.md)。
 
 ## 后端
 
-- Python；
-- FastAPI；
-- Pydantic；
-- PostgreSQL；
-- 具体 Python 版本、包管理器、ORM 和迁移工具待技术 Plan 确认。
+| 类别 | 已确认选择 | 约束 |
+| --- | --- | --- |
+| 运行时 | Python 3.13 | `requires-python = ">=3.13,<3.14"`；镜像、CI 与 `.python-version` 使用同一版本线 |
+| 包管理 | uv + `pyproject.toml` + `uv.lock` | 提交锁文件；CI 使用 `uv sync --locked`；不维护重复的 `requirements.txt` |
+| API | FastAPI + Pydantic + `pydantic-settings` | API、配置和 LLM 输出均使用显式 Schema 与类型提示 |
+| ORM | SQLAlchemy 2.0 | 使用 typed declarative mapping，不使用仍处于预发布状态的大版本 |
+| 迁移 | Alembic | 每次数据库 Schema 变化必须带迁移，不依赖启动时自动建表替代迁移 |
+| 数据库驱动 | asyncpg | FastAPI、LangGraph 和数据库访问保持端到端异步 |
+| 质量 | Ruff + Pyright | Ruff 负责格式、Lint 和 import；`backend/app` 使用 Pyright strict，迁移、测试和生成代码可按目录使用 standard |
+| API 测试 | pytest + AnyIO + HTTPX | 使用 `AsyncClient/ASGITransport`；集成测试连接真实 PostgreSQL |
 
-## Agent 与模型
+### 异步边界
 
-- MVP 使用单一 LangGraph Workflow；
-- 岗位解析、匹配、建议和保存作为工作流节点，不拆成产品内 Multi-Agent；
-- 业务层通过 Provider Adapter 隔离模型供应商；
-- 所有模型输出必须通过结构化 Schema 校验；
-- 记录模型、提示、评分规则和生成时间等可追溯版本信息。
+- 每个请求或任务拥有独立的 SQLAlchemy `AsyncSession`，禁止跨任务共享 Session；
+- 关系加载必须显式，避免异步上下文中的隐式 I/O；
+- 阻塞式文件、网络或 SDK 调用不得直接放入事件循环；
+- 数据库事务边界由应用服务显式控制。
+
+相关决策：[DEC-002](../.ai/decisions/DEC-002-runtime-and-dependencies.md)、[DEC-003](../.ai/decisions/DEC-003-api-and-job-architecture.md)。
+
+## API 契约
+
+- Pydantic API Schema 是 HTTP 数据结构的事实来源；
+- FastAPI 必须确定性导出 OpenAPI 快照；
+- 仓库提交 OpenAPI 快照及生成的 TypeScript 类型，生成内容禁止手工修改；
+- CI 重新导出并生成类型，发现差异时失败，防止前后端契约漂移；
+- API 使用 `/api` 前缀；版本策略在首个需要不兼容变更的 Technical Plan 中确定，不提前制造无用版本层。
+
+## 异步评估任务
+
+- 创建评估返回 `202 Accepted` 和任务 ID，前端通过 Vue Query 轮询状态与结果；
+- PostgreSQL 保存 `queued`、`running`、`succeeded`、`failed`、`cancelled` 等状态、进度和脱敏错误摘要；
+- MVP 使用后端进程内的受控异步队列，不引入 Celery、Redis 或外部消息队列；
+- `JOB_WORKER_CONCURRENCY` 默认值为 `1`，允许通过 `.env` 调整但必须设置安全上限；
+- 任务领取和状态转换使用数据库事务保护，禁止重复执行；
+- 后端重启后不得让任务永久停留在 `running`，应标记为中断并提供明确重试路径；
+- API 从首版保留未来接入 SSE 的演进空间，但 MVP 不实现 SSE。
+
+## LangGraph 与模型
+
+- MVP 使用单一 LangGraph Workflow；岗位解析、匹配、建议和保存是工作流节点，不拆成产品内 Multi-Agent；
+- 使用 PostgreSQL Checkpointer 保存工作流恢复状态；应用业务表保存任务、输入证据和最终结果；
+- Checkpointer 数据不是用户可见业务事实，只有经过 Pydantic 校验的结果才能写入业务表；
+- 领域层只依赖项目自有的精简 `LLMProvider` Protocol，不依赖厂商 SDK、LangChain 或 LangGraph 消息类型；
+- 首个适配器使用 OpenAI-compatible API，`base_url`、模型、超时和 API Key 通过后端 `.env` 配置；
+- Provider 声明结构化输出能力：支持时使用原生 JSON Schema，不支持时使用严格 JSON 提示；两种路径都必须通过同一 Pydantic Schema；
+- Schema 修复最多重试两次；网络错误、`429` 和可恢复 `5xx` 最多总尝试三次，使用带抖动的指数退避并尊重 `Retry-After`；
+- 鉴权失败、请求参数错误、内容拒绝不得作为网络错误自动重试。
+
+### 模型调用记录
+
+默认保存以下元数据：
+
+- Provider、模型和 Prompt 模板版本；
+- 请求标识、耗时、Token 用量和错误分类；
+- Schema 校验后的结果及来源证据。
+
+默认不保存完整 Prompt 与原始响应。日志不得输出简历正文、职位全文、联系方式、API Key 或原始模型响应。
+
+相关决策：[DEC-004](../.ai/decisions/DEC-004-llm-workflow-boundaries.md)。
+
+## 配置与数据安全
+
+- 使用 `pydantic-settings` 从后端环境变量和本地 `.env` 读取配置；
+- 仓库只提交 `.env.example`，真实 `.env` 必须被 Git 忽略；
+- 前端只能查询 Provider 是否已配置，任何 API 都不得返回密钥原文；
+- 示例、测试、文档和 CI 产物只能使用合成数据；
+- PostgreSQL 使用命名 Volume；仓库提供基于 `pg_dump`/`pg_restore` 的手动备份、校验和恢复入口；
+- 备份默认写入 Git 忽略目录，恢复必须显式指定文件并二次确认；MVP 不运行自动备份服务；
+- 数据模型必须保留导出、修正和删除路径；外部副作用必须 Human-in-the-loop。
+
+## 测试与验收基线
+
+| 层级 | 工具与真实边界 | 主要责任 |
+| --- | --- | --- |
+| 后端单元测试 | pytest，Fake `LLMProvider` | 领域规则、Schema、错误分类和重试边界 |
+| 后端集成测试 | pytest + AnyIO + HTTPX + 真实 PostgreSQL | API、事务、迁移、任务状态和 Checkpointer 协作 |
+| 前端单元/组件测试 | Vitest + Vue Test Utils + MSW | 用户可见交互、API 状态、轮询停止和缓存失效 |
+| 端到端测试 | Playwright + 完整容器栈 + Fake Provider | 创建评估、查看进度、获得结果、失败重试和删除记录 |
+| Spec 验收 | 独立验收 Agent | 逐项映射已批准需求与验收标准，签发 PASS/FAIL/BLOCKED |
+
+禁止用 SQLite 替代 PostgreSQL 集成测试。真实模型调用仅可作为手动、显式启用的 Smoke Test，不进入普通 CI。
+
+## CI/CD
+
+- CI 通过 Docker 构建目标或 Docker Compose 执行前后端工具链与测试，不依赖 Runner 预装项目 Python/Node.js 环境；
+- GitHub Actions 在 Pull Request 和 `main` 上执行格式、Lint、类型、单元、集成、OpenAPI 漂移、容器构建与 Playwright E2E 门禁；
+- CI 使用锁文件安装依赖，第三方 Action 固定到完整提交 SHA；
+- 只有版本 Tag 在全部门禁通过后发布前后端镜像到 GitHub Container Registry；
+- 镜像使用版本号和提交摘要等不可变标签；普通分支不发布 `latest`；
+- 当前本地应用没有公网部署目标，CD 只负责发布可复现镜像和 Compose 发布材料。
+
+## 故障与恢复边界
+
+| 场景 | 必须行为 |
+| --- | --- |
+| FastAPI 在任务执行中重启 | 识别遗留 `running` 状态，标记中断并提供可审计的重试路径 |
+| Provider 短暂限流或服务异常 | 按错误类型有限重试，记录实际调用和费用元数据 |
+| 模型输出无法通过 Schema | 完成有限修复后将任务置为 `failed`，不得伪装成部分成功 |
+| PostgreSQL 不可用 | Readiness 失败，不领取新任务，不以内存结果替代持久化成功 |
+| OpenAPI 与前端类型不一致 | CI 失败，必须重新生成并审阅差异 |
+| E2E 失败 | 保存只含合成数据的 Trace、截图和报告，不发布镜像 |
 
 ## 暂不引入
 
-- Redis 和分布式任务队列；
+- 账号系统、多租户和公网 SaaS 部署；
+- Redis、Celery 和分布式任务队列；
 - pgvector 或其他向量数据库；
-- 浏览器插件及招聘平台自动化；
-- 微服务和分布式部署。
+- 浏览器插件、招聘平台自动化和自动投递；
+- 产品内 Multi-Agent、微服务和分布式部署；
+- SSE、WebSocket、自动备份服务和第三方遥测平台；
+- Axios、LiteLLM 和直接暴露 LangChain 类型的业务接口。
 
-只有已批准 Spec 和技术 Plan 证明存在真实需求时，才能引入以上组件。
-
-## 安全与数据
-
-- 示例、测试和开源数据只能使用合成数据；
-- 日志不得记录完整简历、联系方式、聊天内容、Cookie、Token 或 API Key；
-- 外部副作用必须 Human-in-the-loop；
-- 数据模型应保留导出、修正和删除路径。
+只有新的已批准 Spec 和 Technical Plan 证明存在真实需求时，才能引入以上能力。

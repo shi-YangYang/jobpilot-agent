@@ -53,6 +53,7 @@ git pull --ff-only
 
 - 尚未开始业务代码实现；
 - 首个 MVP 规格仍为 `Draft`，等待批准；
+- 开发前技术与架构基线已于 2026-08-21 确认，但该基线不等同于批准功能 Spec；
 - MVP 计划采用单一 LangGraph Workflow，暂不引入 Multi-Agent、Redis 或向量数据库；
 - 当前协调运行时为 Codex/GPT，后续可由 OpenCode/DeepSeek 依据仓库中的持久化上下文继续维护；
 - 尚无正式版本、部署环境或兼容性承诺。
@@ -82,6 +83,7 @@ git pull --ff-only
 | 产品使命与边界 | [constitution/mission.md](constitution/mission.md) |
 | 版本路线图 | [constitution/roadmap.md](constitution/roadmap.md) |
 | 技术栈与约束 | [constitution/tech-stack.md](constitution/tech-stack.md) |
+| 架构决策记录 | [.ai/decisions/README.md](.ai/decisions/README.md) |
 | SDD 目录与状态规则 | [specs/README.md](specs/README.md) |
 | Spec 模板 | [specs/_template/spec.md](specs/_template/spec.md) |
 | 首个 MVP 规格 | [specs/spec-001-job-evaluation-mvp/spec.md](specs/spec-001-job-evaluation-mvp/spec.md) |
@@ -93,13 +95,15 @@ git pull --ff-only
 
 ## 技术方向
 
-- 前端：Vue 3、TypeScript、Pinia；
-- 后端：Python、FastAPI、Pydantic；
-- 工作流：LangGraph；
-- 数据库：PostgreSQL；
-- 模型：通过 Provider Adapter 接入，不绑定单一供应商。
+- 前端：Node.js 24 LTS、pnpm、Vue 3、Vite、TypeScript strict、Pinia、TanStack Vue Query、Element Plus；
+- 后端：Python 3.13、uv、FastAPI、Pydantic、SQLAlchemy 2.0、Alembic、asyncpg；
+- 工作流：单一 LangGraph Workflow、PostgreSQL Checkpointer、项目自有 `LLMProvider` Protocol；
+- 数据：PostgreSQL，持久化异步任务，前端轮询状态；
+- 运行：前端、后端和数据库全部使用 Docker Compose，Nginx 提供唯一的本地入口；
+- 质量：Ruff、Pyright、ESLint、Prettier、pytest、Vitest 和 Playwright；
+- 发布：GitHub Actions 执行完整 CI，版本 Tag 发布容器镜像到 GHCR。
 
-这些选型是当前约束，不代表已经完成实现；具体依赖、接口和数据模型将在首个规格批准后的 Technical Plan 中确认。
+这些选型是已经确认的开发前技术基线，不代表已经完成实现或批准当前 Draft Spec。完整边界和故障处理见[技术栈与架构基线](constitution/tech-stack.md)。
 
 ## 维护者
 

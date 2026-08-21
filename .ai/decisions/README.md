@@ -2,6 +2,16 @@
 
 本目录保存会影响产品范围、架构、数据、安全、开发流程或后续实施的重要决定。
 
+## 当前记录
+
+| ID | 状态 | 主题 |
+| --- | --- | --- |
+| [DEC-001](DEC-001-local-container-runtime.md) | Accepted | 本地单用户与全容器运行形态 |
+| [DEC-002](DEC-002-runtime-and-dependencies.md) | Accepted | 前后端运行时与依赖工具链 |
+| [DEC-003](DEC-003-api-and-job-architecture.md) | Accepted | 模块化单体、API 契约与异步任务架构 |
+| [DEC-004](DEC-004-llm-workflow-boundaries.md) | Accepted | LLM Provider、LangGraph 持久化与结构化输出边界 |
+| [DEC-005](DEC-005-quality-testing-and-release.md) | Accepted | 工程质量、测试与容器发布门禁 |
+
 ## 何时创建
 
 - 用户对存在多个合理方案的问题作出选择；

@@ -4,8 +4,8 @@
 
 | 字段 | 当前值 |
 | --- | --- |
-| 最后更新 | 2026-08-20 |
-| 项目阶段 | 开发前 / 规格设计 |
+| 最后更新 | 2026-08-21 |
+| 项目阶段 | 开发前 / 技术基线已确认 / 首个 Spec 审阅 |
 | 代码状态 | 尚未开始实现 |
 | Git 仓库 | `origin = git@github.com:shi-YangYang/jobpilot-agent.git`，默认分支 `main` |
 | 当前 Spec | `/specs/spec-001-job-evaluation-mvp/spec.md`，`Draft` |
@@ -16,6 +16,7 @@
 ## 当前工作状态
 
 - 项目宪章、SDD 结构和协调工作流已经初始化；
+- 用户已完成开发前技术架构评审，`/constitution/tech-stack.md` 及 `/.ai/decisions/DEC-001` 至 `DEC-005` 已记录 Accepted 基线；
 - 首个岗位评估 MVP Spec 仍需用户审阅开放问题并明确批准；
 - 尚未创建实施 Agent、验收 Agent 或返工 Agent；
 - GitHub 远程仓库已经创建并配置为 `origin`；
@@ -35,6 +36,11 @@
 | D-008 | Codex 和 OpenCode 共用根目录 `AGENTS.md` 与仓库内持久化上下文 |
 | D-009 | 项目采用 MIT License |
 | D-010 | 开发协调采用协调 Agent → 单一实施 Agent → 独立验收 Agent 的闭环 |
+| D-011 | MVP 是无账号、无多租户的本地单用户 Web 应用；前端、后端和 PostgreSQL 全部使用 Docker Compose，Nginx 是唯一入口（[DEC-001](decisions/DEC-001-local-container-runtime.md)） |
+| D-012 | 前端采用 Vue 3/Vite/TypeScript strict/pnpm，后端采用 Python 3.13/FastAPI/SQLAlchemy 2.0/uv，并保持端到端异步（[DEC-002](decisions/DEC-002-runtime-and-dependencies.md)） |
+| D-013 | 后端采用模块化单体；OpenAPI 生成前端类型；评估是 PostgreSQL 持久化异步任务，前端轮询且默认单 Worker（[DEC-003](decisions/DEC-003-api-and-job-architecture.md)） |
+| D-014 | 使用项目自有 LLM Provider Protocol、OpenAI-compatible 首个适配器、PostgreSQL Checkpointer 和 Pydantic 结构化输出门禁；API Key 由 `.env` 提供（[DEC-004](decisions/DEC-004-llm-workflow-boundaries.md)） |
+| D-015 | 使用 Ruff/Pyright、ESLint/Prettier、pytest/Vitest/Playwright；GitHub Actions 执行 CI，版本 Tag 发布 GHCR 镜像（[DEC-005](decisions/DEC-005-quality-testing-and-release.md)） |
 
 后续重要决策必须在 `/.ai/decisions/` 创建独立记录；本表只保留摘要和索引。
 
@@ -44,7 +50,6 @@
 | --- | --- | --- |
 | Q-001 | 首批用户是否限定为 AI 工程岗位求职者 | 批准首个 Spec 前 |
 | Q-002 | GitHub 仓库当前可见性及正式公开时点 | 对外发布前 |
-| Q-004 | MVP 是本地单用户应用还是包含账号系统 | 制定首个技术 Plan 前 |
 | Q-005 | 首个模型供应商及预算上限 | 制定首个技术 Plan 前 |
 | Q-006 | 是否接受评分维度、权重和建议阈值草案 | 批准首个 Spec 前 |
 
