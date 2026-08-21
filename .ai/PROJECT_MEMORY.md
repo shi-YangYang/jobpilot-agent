@@ -41,6 +41,7 @@
 | D-013 | 后端采用模块化单体；OpenAPI 生成前端类型；评估是 PostgreSQL 持久化异步任务，前端轮询且默认单 Worker（[DEC-003](decisions/DEC-003-api-and-job-architecture.md)） |
 | D-014 | 使用项目自有 LLM Provider Protocol、OpenAI-compatible 首个适配器、PostgreSQL Checkpointer 和 Pydantic 结构化输出门禁；API Key 由 `.env` 提供（[DEC-004](decisions/DEC-004-llm-workflow-boundaries.md)） |
 | D-015 | 使用 Ruff/Pyright、ESLint/Prettier、pytest/Vitest/Playwright；GitHub Actions 执行 CI，版本 Tag 发布 GHCR 镜像（[DEC-005](decisions/DEC-005-quality-testing-and-release.md)） |
+| D-016 | 用户明确要求 commit/push 后直接执行，不为 Git 动作创建子 Agent或额外验证；该偏好不取消 SDD 独立验收（[DEC-006](decisions/DEC-006-direct-git-submission.md)） |
 
 后续重要决策必须在 `/.ai/decisions/` 创建独立记录；本表只保留摘要和索引。
 

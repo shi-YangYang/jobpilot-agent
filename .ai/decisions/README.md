@@ -11,6 +11,7 @@
 | [DEC-003](DEC-003-api-and-job-architecture.md) | Accepted | 模块化单体、API 契约与异步任务架构 |
 | [DEC-004](DEC-004-llm-workflow-boundaries.md) | Accepted | LLM Provider、LangGraph 持久化与结构化输出边界 |
 | [DEC-005](DEC-005-quality-testing-and-release.md) | Accepted | 工程质量、测试与容器发布门禁 |
+| [DEC-006](DEC-006-direct-git-submission.md) | Accepted | 用户授权后的直接 Git 提交与推送 |
 
 ## 何时创建
 
