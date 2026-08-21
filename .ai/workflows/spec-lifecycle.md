@@ -44,6 +44,15 @@ Draft → Approved → In Implementation → In Acceptance → Implemented
 
 Plan 至少覆盖：架构、数据流、数据模型、接口、依赖、安全、迁移、测试、风险和回滚，并映射 Spec 需求与 AC。
 
+Plan 还必须按照 `/.ai/rules/execution-efficiency.md` 定义：
+
+- G0 环境预检和环境所有权；
+- G1 至 G4 的唯一规范命令；
+- Docker 构建上下文、缓存和测试隔离策略；
+- 验证账本以及代码、配置和环境变化的证据失效边界。
+
+对高风险行为，Plan 还必须按照 `/.ai/rules/defect-closure.md` 定义核心不变量和最小对抗性矩阵；阻塞性 G1 通过前不得升级到 G2/G3/G4。
+
 Plan 中出现新的产品决策时返回用户，不得由协调或子 Agent 猜测。
 
 ## 5. 实施与验收
@@ -55,7 +64,9 @@ Plan 中出现新的产品决策时返回用户，不得由协调或子 Agent �
 
 ## 6. 同步
 
-完成后同步：
+执行中只同步 Spec 状态、当前交接/报告和 `PROJECT_MEMORY.md`。不得在 `In Implementation` 与 `In Acceptance` 之间反复改写 README、路线图、技术栈和索引。
+
+最新验收 `PASS`、真实范围变化或运行时交接时，再统一同步一次：
 
 - Spec、Plan 和验收记录；
 - `/constitution/` 中受影响的长期方向；

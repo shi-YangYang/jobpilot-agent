@@ -65,4 +65,4 @@ Plan、实施报告和验收记录必须引用相关需求与 AC。
 
 ## 当前 Spec
 
-- [`spec-001-job-evaluation-mvp/spec.md`](spec-001-job-evaluation-mvp/spec.md)：`Draft`，等待用户确认开放问题。
+- [`spec-001-job-evaluation-mvp/spec.md`](spec-001-job-evaluation-mvp/spec.md)：`Implemented`，第 5 轮独立验收已签发 `PASS`。

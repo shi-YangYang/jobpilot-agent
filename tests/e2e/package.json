@@ -1,0 +1,9 @@
+{
+  "name": "jobpilot-e2e",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.20.0",
+  "scripts": { "test": "playwright test" },
+  "devDependencies": { "@playwright/test": "1.62.1" }
+}
+

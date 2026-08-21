@@ -1,0 +1,113 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+
+      - name: Create local configuration
+        run: cp .env.example .env
+
+      - name: Build development toolchain and start PostgreSQL
+        run: |
+          docker compose -f compose.yaml -f compose.dev.yaml build backend frontend
+          docker compose -f compose.yaml -f compose.dev.yaml up -d --wait db
+
+      - name: Backend format, lint and types
+        run: |
+          docker compose -f compose.yaml -f compose.dev.yaml run --rm --no-deps backend uv run ruff format --check .
+          docker compose -f compose.yaml -f compose.dev.yaml run --rm --no-deps backend uv run ruff check .
+          docker compose -f compose.yaml -f compose.dev.yaml run --rm --no-deps backend uv run pyright
+
+      - name: Backend unit and PostgreSQL integration tests
+        run: docker compose -f compose.yaml -f compose.dev.yaml run --rm --no-deps backend uv run pytest
+
+      - name: Frontend format, lint, types and tests
+        run: |
+          docker compose -f compose.yaml -f compose.dev.yaml run --rm --no-deps frontend pnpm format
+          docker compose -f compose.yaml -f compose.dev.yaml run --rm --no-deps frontend pnpm lint
+          docker compose -f compose.yaml -f compose.dev.yaml run --rm --no-deps frontend pnpm typecheck
+          docker compose -f compose.yaml -f compose.dev.yaml run --rm --no-deps frontend pnpm test
+
+      - name: Verify OpenAPI and generated TypeScript drift
+        run: |
+          docker compose -f compose.yaml -f compose.dev.yaml run --rm --no-deps backend uv run python -m scripts.export_openapi
+          docker compose -f compose.yaml -f compose.dev.yaml run --rm --no-deps frontend pnpm openapi:generate
+          git diff --exit-code -- frontend/openapi.json frontend/src/api/schema.d.ts
+
+      - name: Build production images
+        run: docker compose -f compose.yaml build
+
+      - name: Start production stack
+        run: |
+          docker compose -f compose.yaml -f compose.dev.yaml down
+          docker compose -f compose.yaml up -d --wait
+
+      - name: Playwright full-stack acceptance path
+        run: docker compose --profile test run --rm e2e
+
+      - name: Upload Playwright artifacts
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: playwright-report
+          path: tests/e2e/playwright-report
+          if-no-files-found: ignore
+
+      - name: Show container logs
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Stop containers
+        if: always()
+        run: docker compose -f compose.yaml -f compose.dev.yaml down -v --remove-orphans
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: quality
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+
+      - name: Login to GHCR
+        uses: docker/login-action@9780b0c442fbb1117ed29e0efdff1e18412f7567
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish backend image
+        uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83
+        with:
+          context: backend
+          target: runtime
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}-backend:${{ github.ref_name }}
+            ghcr.io/${{ github.repository }}-backend:sha-${{ github.sha }}
+
+      - name: Publish frontend image
+        uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83
+        with:
+          context: frontend
+          target: runtime
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}-frontend:${{ github.ref_name }}
+            ghcr.io/${{ github.repository }}-frontend:sha-${{ github.sha }}

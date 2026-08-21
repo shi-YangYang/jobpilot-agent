@@ -14,20 +14,16 @@
 ## 固定必读
 
 1. `/AGENTS.md`
-2. `/constitution/mission.md`
-3. `/constitution/tech-stack.md`
-4. `/.ai/rules/code-change.md`
-5. `/.ai/rules/testing.md`
-6. `/.ai/rules/git.md`
+2. `/.ai/PROJECT_MEMORY.md` 的当前状态
+3. 当前 `spec.md`
+4. 当前任务交接
 
 ## 当前任务必读
 
-1. 已批准的 `/specs/spec-NNN-short-name/spec.md`；
-2. 同目录 `plan.md`；
-3. 任务交接文件；
-4. 交接中列出的 `/.ai/decisions/DEC-*.md`；
-5. 交接中列出的相关代码和测试。
+只读取交接精确列出的规则、Plan/Decision 章节、代码和测试。不得自行通读无关宪章、旧报告或完整历史。
 
 返工时额外阅读最新 `acceptance.md` 和返工交接。遇到不明确决策时立即返回协调开发 Agent，不得猜测。
 
-完成后按 `/.ai/prompts/result-report.md` 返回修改、需求映射、测试结果、风险和未完成项。
+开始编码前完成 G0。所有阻塞性 G1 通过前不得进入 G2/G3/G4；小型返工默认不运行 G4，按交接把唯一 G4 留给验收 Agent。
+
+完成后按 `/.ai/prompts/result-report.md` 返回修改、需求映射、预检、验证账本、测试结果、环境所有权、风险和未完成项。

@@ -4,8 +4,8 @@
 
 ## 当前状态
 
-- 仓库尚未初始化前后端工程，没有可运行的应用；
-- `spec-001-job-evaluation-mvp` 仍为 `Draft`；
+- 前后端、PostgreSQL、容器、CI 与测试工程已经初始化；Spec 001 第 5 轮独立验收已签发 `PASS`，当前状态为 `Implemented`；
+- `spec-001-job-evaluation-mvp` 已于 2026-08-21 获用户批准并进入实施流程；
 - 本文固定跨功能技术边界，具体业务实现仍须经过 `Spec → 用户批准 → Plan → 实施 → 独立验收`；
 - 版本号的精确补丁版本应在初始化工程时选择当时仍受支持的稳定版本，并写入锁文件与版本文件。
 
@@ -144,6 +144,8 @@ flowchart LR
 | Spec 验收 | 独立验收 Agent | 逐项映射已批准需求与验收标准，签发 PASS/FAIL/BLOCKED |
 
 禁止用 SQLite 替代 PostgreSQL 集成测试。真实模型调用仅可作为手动、显式启用的 Smoke Test，不进入普通 CI。
+
+高风险行为和缺陷回归必须先定义跨示例不变量，覆盖语义边界、同类模式、持久化副作用和相关运行环境；阻塞性 G1 探针全部通过后才运行组件、契约和完整栈门禁。独立验收必须增加不同于实施测试的语义、持久化或环境探针。相关流程见 [`DEC-013`](../.ai/decisions/DEC-013-invariant-driven-defect-closure.md)。
 
 ## CI/CD
 

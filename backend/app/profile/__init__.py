@@ -1,0 +1,1 @@
+"""Local singleton profile feature."""

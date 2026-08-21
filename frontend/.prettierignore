@@ -1,0 +1,5 @@
+dist
+node_modules
+components.d.ts
+auto-imports.d.ts
+pnpm-lock.yaml

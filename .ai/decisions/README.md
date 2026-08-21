@@ -12,6 +12,13 @@
 | [DEC-004](DEC-004-llm-workflow-boundaries.md) | Accepted | LLM Provider、LangGraph 持久化与结构化输出边界 |
 | [DEC-005](DEC-005-quality-testing-and-release.md) | Accepted | 工程质量、测试与容器发布门禁 |
 | [DEC-006](DEC-006-direct-git-submission.md) | Accepted | 用户授权后的直接 Git 提交与推送 |
+| [DEC-007](DEC-007-initial-user-scope.md) | Accepted | 首批用户覆盖软件工程与 AI 工程岗位 |
+| [DEC-008](DEC-008-match-v0-1-baseline.md) | Accepted | 接受 match-v0.1 评分基线 |
+| [DEC-009](DEC-009-structured-profile-input.md) | Accepted | V0.1 仅使用结构化画像表单 |
+| [DEC-010](DEC-010-performance-baseline.md) | Accepted | Spec 001 分层性能基线 |
+| [DEC-011](DEC-011-provider-selection-deferred-to-plan.md) | Accepted | 具体模型与预算延后到 Technical Plan |
+| [DEC-012](DEC-012-evidence-driven-execution-efficiency.md) | Accepted | 使用证据失效边界优化 SDD 执行效率 |
+| [DEC-013](DEC-013-invariant-driven-defect-closure.md) | Accepted | 使用不变量与对抗性矩阵闭环缺陷 |
 
 ## 何时创建
 

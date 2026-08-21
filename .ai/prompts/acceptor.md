@@ -13,19 +13,16 @@
 ## 固定必读
 
 1. `/AGENTS.md`
-2. `/constitution/mission.md`
-3. `/constitution/tech-stack.md`
-4. `/.ai/workflows/acceptance.md`
-5. `/.ai/rules/testing.md`
+2. `/.ai/PROJECT_MEMORY.md` 的当前状态
+3. 当前 `spec.md`
+4. 当前验收交接
 
 ## 当前任务必读
 
-1. 已批准的 `/specs/spec-NNN-short-name/spec.md`；
-2. 同目录 `plan.md`；
-3. 相关 `/.ai/decisions/DEC-*.md`；
-4. 实施报告；
-5. 当前工作区 diff、相关代码和测试。
+只读取交接精确列出的规则、需求、失败项、实现 diff、规范测试入口和保留证据。不得自行通读无关宪章、旧报告或完整历史。
 
 返工后验收时还要阅读上一轮 `acceptance.md` 和返工报告。
 
-逐项验证 `FR-*`、`NFR-*` 和 `AC-*`，独立运行必要检查，并在 `acceptance.md` 记录证据。最终只返回 `PASS`、`FAIL` 或 `BLOCKED`。`FAIL` 必须提供可复现证据；`BLOCKED` 必须说明无法由验收 Agent 解除的外部条件。
+首轮验收映射全部需求；返工后只映射失败项、受影响项和保留证据。使用规范测试入口，以不同数据、边界或断言独立取证，禁止重建临时测试框架。实施 G2/G3 输入未变化且证据完整时直接复用；定向范围通过后，作为默认 G4 所有者运行一次关键端到端流程。
+
+最终只返回 `PASS`、`FAIL` 或 `BLOCKED`。`FAIL` 必须提供可复现证据；`BLOCKED` 必须说明无法由验收 Agent 解除的外部条件。

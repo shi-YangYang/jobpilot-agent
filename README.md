@@ -4,7 +4,7 @@
 
 An explainable AI career assistant for job analysis, matching, application tracking, and interview preparation.
 
-JobPilot-Agent 面向中文技术岗位求职者，提供可解释的岗位分析、匹配判断、投递建议与求职过程记录。项目当前处于开发前的规格设计阶段，所有功能都将先形成可审阅、可验收的规格，再进入实现。
+JobPilot-Agent 面向中文软件工程与 AI 工程岗位求职者，提供可解释的岗位分析、匹配判断、投递建议与求职过程记录。V0.1 是本地单用户 Web 应用，使用结构化画像、手动粘贴的 JD 和可追溯证据完成岗位评估闭环。
 
 第一版聚焦“用户画像 → JD 分析 → 可解释匹配 → 投递建议 → 结果记录”闭环，不提供自动投递、自动联系 HR 或批量操作。
 
@@ -36,27 +36,66 @@ git clone git@github.com:shi-YangYang/jobpilot-agent.git
 cd jobpilot-agent
 ```
 
-当前尚无可安装的应用、依赖或发布包。首个 MVP 规格批准并进入实现后，本节将补充开发环境、依赖安装和初始化命令。
+需要 Docker Desktop（含 Docker Compose）。复制示例配置并启动生产式本地栈：
+
+```sh
+cp .env.example .env
+docker compose up -d --build
+```
+
+Windows PowerShell 可将复制命令替换为：
+
+```powershell
+Copy-Item .env.example .env
+```
+
+就绪后访问 [http://127.0.0.1:8080](http://127.0.0.1:8080)。只有 Nginx 映射到宿主机；FastAPI 和 PostgreSQL 保持在内部容器网络。
+
+默认 `LLM_PROVIDER=fake`，用于本地演示和自动化测试，不需要 API Key。使用真实 OpenAI-compatible 服务时，在未提交的 `.env` 中配置：
+
+```dotenv
+LLM_PROVIDER=openai-compatible
+LLM_BASE_URL=https://api.deepseek.com
+LLM_MODEL=deepseek-v4-flash
+LLM_API_KEY=replace-with-your-key
+```
+
+请先确认所选模型名仍受 Provider 支持。密钥不会返回前端，也不得提交到 Git。
 
 ## 使用
 
-当前仓库的主要用途是审阅产品边界、首个 MVP 规格和协作约束。开始审阅前，请同步 `main` 分支：
+首次使用时先打开“我的画像”，通过结构化表单填写可以确认的信息；空字段保持未知。随后在岗位页粘贴 JD，系统会异步生成岗位解析、证据状态、`match-v0.1` 分数、覆盖率、置信度、投递建议和面试准备。
+
+分数表示当前规则下的岗位匹配程度，不是录用概率。`unknown` 表示信息不足，不等于用户缺少能力。系统不会自动投递或发送外部消息。
+
+常用运维命令：
 
 ```sh
-git switch main
-git pull --ff-only
+docker compose ps
+docker compose logs -f backend
+docker compose down
 ```
 
-建议依次阅读[项目使命](constitution/mission.md)、[首个 MVP 规格](specs/spec-001-job-evaluation-mvp/spec.md)和[协作规则](AGENTS.md)。目前没有可运行的 CLI、Web 应用或 API；实际使用示例将在实现后补充。
+开发模式使用 Bind Mount 和热更新：
+
+```sh
+docker compose -f compose.yaml -f compose.dev.yaml up -d --build
+```
+
+备份和恢复必须使用 `backups/` 下的显式文件；恢复还要求输入二次确认：
+
+```sh
+sh scripts/backup.sh backups/jobpilot.dump
+sh scripts/restore.sh backups/jobpilot.dump
+```
 
 ## 项目状态
 
-- 尚未开始业务代码实现；
-- 首个 MVP 规格仍为 `Draft`，等待批准；
-- 开发前技术与架构基线已于 2026-08-21 确认，但该基线不等同于批准功能 Spec；
-- MVP 计划采用单一 LangGraph Workflow，暂不引入 Multi-Agent、Redis 或向量数据库；
+- Spec 001 已完成实施、返工与独立验收，第 5 轮独立验收结论为 `PASS`；
+- MVP 采用单一 LangGraph Workflow，不引入产品内 Multi-Agent、Redis 或向量数据库；
+- 自动化路径使用确定性 Fake Provider；真实模型 Smoke Test 需要用户显式配置并承担调用费用；
 - 当前协调运行时为 Codex/GPT，后续可由 OpenCode/DeepSeek 依据仓库中的持久化上下文继续维护；
-- 尚无正式版本、部署环境或兼容性承诺。
+- 尚无正式稳定版本、公网部署或兼容性承诺。
 
 ## 开发流程
 
@@ -73,6 +112,8 @@ git pull --ff-only
 - 验收 Agent 独立检查需求、测试和边界，不修改业务代码；
 - 验收失败后，由新的返工 Agent 修复，再交给新的验收 Agent；
 - Codex/GPT 与 OpenCode/DeepSeek 通过仓库文档完成跨运行时交接。
+- 执行不设置任意时间上限；通过环境预检、最小上下文、分层门禁、验证账本和证据失效边界避免重复构建与测试。
+- 高风险行为和缺陷必须先定义不变量并覆盖语义边界、同类模式、持久化副作用和相关环境；阻塞性定向探针未通过时，不启动组件全量和完整栈门禁。
 
 完整规则见 [AGENTS.md](AGENTS.md) 和 [SDD 生命周期](.ai/workflows/spec-lifecycle.md)。
 
@@ -91,6 +132,8 @@ git pull --ff-only
 | 项目长期记忆与交接 | [.ai/PROJECT_MEMORY.md](.ai/PROJECT_MEMORY.md) |
 | 实施与验收流程 | [.ai/workflows/implementation.md](.ai/workflows/implementation.md)、[.ai/workflows/acceptance.md](.ai/workflows/acceptance.md) |
 | 返工流程 | [.ai/workflows/rework.md](.ai/workflows/rework.md) |
+| 执行效率规则 | [.ai/rules/execution-efficiency.md](.ai/rules/execution-efficiency.md) |
+| 缺陷不变量与门禁短路 | [.ai/rules/defect-closure.md](.ai/rules/defect-closure.md) |
 | 决策、代码、测试与 Git 规则 | [.ai/rules/decision-making.md](.ai/rules/decision-making.md)、[.ai/rules/code-change.md](.ai/rules/code-change.md)、[.ai/rules/testing.md](.ai/rules/testing.md)、[.ai/rules/git.md](.ai/rules/git.md) |
 
 ## 技术方向
@@ -103,7 +146,7 @@ git pull --ff-only
 - 质量：Ruff、Pyright、ESLint、Prettier、pytest、Vitest 和 Playwright；
 - 发布：GitHub Actions 执行完整 CI，版本 Tag 发布容器镜像到 GHCR。
 
-这些选型是已经确认的开发前技术基线，不代表已经完成实现或批准当前 Draft Spec。完整边界和故障处理见[技术栈与架构基线](constitution/tech-stack.md)。
+完整边界和故障处理见[技术栈与架构基线](constitution/tech-stack.md)。后端质量命令为 `ruff format --check .`、`ruff check .`、`pyright` 和 `pytest`；前端质量命令为 `pnpm format`、`pnpm lint`、`pnpm typecheck`、`pnpm test` 和 `pnpm build`。CI 通过 Docker 执行相同工具链，并检查 OpenAPI 生成文件是否漂移。
 
 ## 维护者
 
@@ -113,7 +156,7 @@ git pull --ff-only
 
 ## 贡献
 
-欢迎提交问题、需求建议和文档修正。项目尚处于规格设计阶段，因此暂不接收功能代码 PR；首个 Spec 获批并补充 `CONTRIBUTING.md` 后，将开放对应功能的实现贡献。
+欢迎提交问题、需求建议和文档修正。行为变更必须先有对应的已批准 Spec；修复和实现需要保留需求、测试与验收之间的映射。
 
 提交前请：
 

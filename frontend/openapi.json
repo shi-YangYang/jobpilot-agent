@@ -1,0 +1,2177 @@
+{
+  "components": {
+    "schemas": {
+      "CorrectionCreate": {
+        "properties": {
+          "corrected_value": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corrected Value"
+          },
+          "original_value": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Value"
+          },
+          "source_job_id": {
+            "format": "uuid",
+            "title": "Source Job Id",
+            "type": "string"
+          },
+          "target_path": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Target Path",
+            "type": "string"
+          }
+        },
+        "required": ["source_job_id", "target_path"],
+        "title": "CorrectionCreate",
+        "type": "object"
+      },
+      "CorrectionRead": {
+        "properties": {
+          "corrected_value": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corrected Value"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "original_value": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Value"
+          },
+          "source_job_id": {
+            "format": "uuid",
+            "title": "Source Job Id",
+            "type": "string"
+          },
+          "target_path": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Target Path",
+            "type": "string"
+          }
+        },
+        "required": ["source_job_id", "target_path", "id", "created_at"],
+        "title": "CorrectionRead",
+        "type": "object"
+      },
+      "DimensionScore": {
+        "properties": {
+          "dimension": {
+            "enum": [
+              "core_skills",
+              "responsibility_direction",
+              "experience_depth",
+              "project_relevance",
+              "preferences",
+              "other_conditions"
+            ],
+            "title": "Dimension",
+            "type": "string"
+          },
+          "known_weight": {
+            "title": "Known Weight",
+            "type": "integer"
+          },
+          "matched_weight": {
+            "title": "Matched Weight",
+            "type": "integer"
+          },
+          "score": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Score",
+            "type": "string"
+          },
+          "weight": {
+            "title": "Weight",
+            "type": "integer"
+          }
+        },
+        "required": ["dimension", "weight", "score", "known_weight", "matched_weight"],
+        "title": "DimensionScore",
+        "type": "object"
+      },
+      "EvaluationAccepted": {
+        "properties": {
+          "deduplicated": {
+            "default": false,
+            "title": "Deduplicated",
+            "type": "boolean"
+          },
+          "job_id": {
+            "format": "uuid",
+            "title": "Job Id",
+            "type": "string"
+          },
+          "position_id": {
+            "format": "uuid",
+            "title": "Position Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": ["queued", "running", "succeeded", "failed", "cancelled"],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": ["job_id", "position_id", "status"],
+        "title": "EvaluationAccepted",
+        "type": "object"
+      },
+      "EvaluationCreate": {
+        "properties": {
+          "jd_text": {
+            "title": "Jd Text",
+            "type": "string"
+          }
+        },
+        "required": ["jd_text"],
+        "title": "EvaluationCreate",
+        "type": "object"
+      },
+      "EvaluationJobRead": {
+        "properties": {
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "error_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Summary"
+          },
+          "estimated_cost_usd": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Cost Usd"
+          },
+          "execution_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution Ms"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "input_tokens": {
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "output_tokens": {
+            "title": "Output Tokens",
+            "type": "integer"
+          },
+          "position_id": {
+            "format": "uuid",
+            "title": "Position Id",
+            "type": "string"
+          },
+          "previous_job_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Job Id"
+          },
+          "progress_stage": {
+            "title": "Progress Stage",
+            "type": "string"
+          },
+          "prompt_version": {
+            "title": "Prompt Version",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "provider_requests": {
+            "title": "Provider Requests",
+            "type": "integer"
+          },
+          "queue_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queue Ms"
+          },
+          "queued_at": {
+            "format": "date-time",
+            "title": "Queued At",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvaluationResultRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "retry_ms": {
+            "title": "Retry Ms",
+            "type": "integer"
+          },
+          "scoring_version": {
+            "title": "Scoring Version",
+            "type": "string"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "enum": ["queued", "running", "succeeded", "failed", "cancelled"],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "position_id",
+          "previous_job_id",
+          "status",
+          "progress_stage",
+          "queued_at",
+          "started_at",
+          "finished_at",
+          "queue_ms",
+          "execution_ms",
+          "retry_ms",
+          "error_code",
+          "error_summary",
+          "prompt_version",
+          "scoring_version",
+          "provider",
+          "model",
+          "input_tokens",
+          "output_tokens",
+          "provider_requests",
+          "estimated_cost_usd"
+        ],
+        "title": "EvaluationJobRead",
+        "type": "object"
+      },
+      "EvaluationResultRead": {
+        "properties": {
+          "confidence": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Confidence",
+            "type": "string"
+          },
+          "dimension_scores": {
+            "items": {
+              "$ref": "#/components/schemas/DimensionScore"
+            },
+            "title": "Dimension Scores",
+            "type": "array"
+          },
+          "evidence_coverage": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Evidence Coverage",
+            "type": "string"
+          },
+          "evidence_items": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceItem"
+            },
+            "title": "Evidence Items",
+            "type": "array"
+          },
+          "gaps": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Gaps",
+            "type": "array"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "title": "Generated At",
+            "type": "string"
+          },
+          "hard_conflicts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Hard Conflicts",
+            "type": "array"
+          },
+          "interview_prep": {
+            "items": {
+              "$ref": "#/components/schemas/InterviewQuestion"
+            },
+            "title": "Interview Prep",
+            "type": "array"
+          },
+          "parsed_job": {
+            "$ref": "#/components/schemas/ParsedJob"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "recommendation": {
+            "enum": ["recommend", "caution", "skip"],
+            "title": "Recommendation",
+            "type": "string"
+          },
+          "requested_information": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Requested Information",
+            "type": "array"
+          },
+          "scoring_version": {
+            "default": "match-v0.1",
+            "title": "Scoring Version",
+            "type": "string"
+          },
+          "total_score": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Total Score",
+            "type": "string"
+          }
+        },
+        "required": [
+          "parsed_job",
+          "evidence_items",
+          "dimension_scores",
+          "total_score",
+          "evidence_coverage",
+          "confidence",
+          "recommendation",
+          "reasons",
+          "hard_conflicts",
+          "gaps",
+          "requested_information",
+          "interview_prep",
+          "generated_at"
+        ],
+        "title": "EvaluationResultRead",
+        "type": "object"
+      },
+      "EvidenceItem": {
+        "properties": {
+          "ambiguous": {
+            "default": false,
+            "title": "Ambiguous",
+            "type": "boolean"
+          },
+          "dimension": {
+            "enum": [
+              "core_skills",
+              "responsibility_direction",
+              "experience_depth",
+              "project_relevance",
+              "preferences",
+              "other_conditions"
+            ],
+            "title": "Dimension",
+            "type": "string"
+          },
+          "hard_preference": {
+            "default": false,
+            "title": "Hard Preference",
+            "type": "boolean"
+          },
+          "importance": {
+            "enum": [1, 2],
+            "title": "Importance",
+            "type": "integer"
+          },
+          "jd_evidence": {
+            "$ref": "#/components/schemas/EvidenceReference"
+          },
+          "profile_evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceReference"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requirement": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Requirement",
+            "type": "string"
+          },
+          "requirement_type": {
+            "enum": ["required", "preferred"],
+            "title": "Requirement Type",
+            "type": "string"
+          },
+          "status": {
+            "enum": ["matched", "missing", "conflict", "unknown"],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "requirement",
+          "dimension",
+          "requirement_type",
+          "importance",
+          "status",
+          "jd_evidence"
+        ],
+        "title": "EvidenceItem",
+        "type": "object"
+      },
+      "EvidenceReference": {
+        "properties": {
+          "quote": {
+            "maxLength": 500,
+            "title": "Quote",
+            "type": "string"
+          },
+          "source_path": {
+            "maxLength": 300,
+            "title": "Source Path",
+            "type": "string"
+          },
+          "source_type": {
+            "enum": ["jd", "profile", "correction"],
+            "title": "Source Type",
+            "type": "string"
+          }
+        },
+        "required": ["source_type", "source_path", "quote"],
+        "title": "EvidenceReference",
+        "type": "object"
+      },
+      "ExtractedField": {
+        "properties": {
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceReference"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "status": {
+            "enum": ["extracted", "unknown"],
+            "title": "Status",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": ["status"],
+        "title": "ExtractedField",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HealthRead": {
+        "properties": {
+          "status": {
+            "enum": ["ok", "not_ready"],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": ["status"],
+        "title": "HealthRead",
+        "type": "object"
+      },
+      "InterviewQuestion": {
+        "properties": {
+          "answer_guidance": {
+            "maxLength": 1500,
+            "minLength": 1,
+            "title": "Answer Guidance",
+            "type": "string"
+          },
+          "evidence_available": {
+            "title": "Evidence Available",
+            "type": "boolean"
+          },
+          "group": {
+            "enum": ["岗位理解", "技术能力", "项目经历", "差距准备"],
+            "title": "Group",
+            "type": "string"
+          },
+          "question": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          },
+          "requirement": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Requirement",
+            "type": "string"
+          }
+        },
+        "required": ["group", "question", "requirement", "answer_guidance", "evidence_available"],
+        "title": "InterviewQuestion",
+        "type": "object"
+      },
+      "ParsedJob": {
+        "properties": {
+          "company": {
+            "$ref": "#/components/schemas/ExtractedField"
+          },
+          "education_requirement": {
+            "$ref": "#/components/schemas/ExtractedField"
+          },
+          "experience_requirement": {
+            "$ref": "#/components/schemas/ExtractedField"
+          },
+          "location": {
+            "$ref": "#/components/schemas/ExtractedField"
+          },
+          "preferred_skills": {
+            "$ref": "#/components/schemas/ExtractedField"
+          },
+          "required_skills": {
+            "$ref": "#/components/schemas/ExtractedField"
+          },
+          "responsibilities": {
+            "$ref": "#/components/schemas/ExtractedField"
+          },
+          "risk_signals": {
+            "$ref": "#/components/schemas/ExtractedField"
+          },
+          "salary": {
+            "$ref": "#/components/schemas/ExtractedField"
+          },
+          "title": {
+            "$ref": "#/components/schemas/ExtractedField"
+          }
+        },
+        "required": [
+          "title",
+          "company",
+          "location",
+          "salary",
+          "responsibilities",
+          "required_skills",
+          "preferred_skills",
+          "experience_requirement",
+          "education_requirement",
+          "risk_signals"
+        ],
+        "title": "ParsedJob",
+        "type": "object"
+      },
+      "PositionDetail": {
+        "properties": {
+          "application_status": {
+            "title": "Application Status",
+            "type": "string"
+          },
+          "company": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company"
+          },
+          "corrections": {
+            "items": {
+              "$ref": "#/components/schemas/CorrectionRead"
+            },
+            "title": "Corrections",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "follow_up_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Follow Up At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "interview_stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interview Stage"
+          },
+          "jd_text": {
+            "title": "Jd Text",
+            "type": "string"
+          },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/EvaluationJobRead"
+            },
+            "title": "Jobs",
+            "type": "array"
+          },
+          "last_contact_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Contact At"
+          },
+          "latest_succeeded_job_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Succeeded Job Id"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "next_action": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Action"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "company",
+          "location",
+          "application_status",
+          "interview_stage",
+          "follow_up_at",
+          "next_action",
+          "latest_succeeded_job_id",
+          "created_at",
+          "updated_at",
+          "jd_text",
+          "last_contact_at",
+          "jobs",
+          "corrections"
+        ],
+        "title": "PositionDetail",
+        "type": "object"
+      },
+      "PositionList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PositionSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": ["items", "total", "page", "page_size"],
+        "title": "PositionList",
+        "type": "object"
+      },
+      "PositionSummary": {
+        "properties": {
+          "application_status": {
+            "title": "Application Status",
+            "type": "string"
+          },
+          "company": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "follow_up_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Follow Up At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "interview_stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interview Stage"
+          },
+          "latest_succeeded_job_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Succeeded Job Id"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "next_action": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Action"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "company",
+          "location",
+          "application_status",
+          "interview_stage",
+          "follow_up_at",
+          "next_action",
+          "latest_succeeded_job_id",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "PositionSummary",
+        "type": "object"
+      },
+      "PreferenceValue-Input": {
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/SourceKind",
+            "default": "user"
+          },
+          "strength": {
+            "default": "soft",
+            "enum": ["soft", "hard"],
+            "title": "Strength",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "title": "PreferenceValue",
+        "type": "object"
+      },
+      "PreferenceValue-Output": {
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/SourceKind",
+            "default": "user"
+          },
+          "strength": {
+            "default": "soft",
+            "enum": ["soft", "hard"],
+            "title": "Strength",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "title": "PreferenceValue",
+        "type": "object"
+      },
+      "ProfileEducation": {
+        "properties": {
+          "degree": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Degree",
+            "type": "string"
+          },
+          "major": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Major",
+            "type": "string"
+          },
+          "school": {
+            "default": "",
+            "maxLength": 200,
+            "title": "School",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceKind",
+            "default": "user"
+          }
+        },
+        "title": "ProfileEducation",
+        "type": "object"
+      },
+      "ProfilePreferences-Input": {
+        "properties": {
+          "locations": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PreferenceValue-Input"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "role_preferences": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PreferenceValue-Input"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "salary_min": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PreferenceValue-Input"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "work_mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PreferenceValue-Input"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "ProfilePreferences",
+        "type": "object"
+      },
+      "ProfilePreferences-Output": {
+        "properties": {
+          "locations": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PreferenceValue-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "role_preferences": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PreferenceValue-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "salary_min": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PreferenceValue-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "work_mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PreferenceValue-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "ProfilePreferences",
+        "type": "object"
+      },
+      "ProfileProject": {
+        "properties": {
+          "description": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceKind",
+            "default": "user"
+          },
+          "technologies": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Technologies",
+            "type": "array"
+          }
+        },
+        "required": ["name"],
+        "title": "ProfileProject",
+        "type": "object"
+      },
+      "ProfileRead": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "education": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileEducation"
+            },
+            "maxItems": 20,
+            "title": "Education",
+            "type": "array"
+          },
+          "field_sources": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Field Sources",
+            "type": "object"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "preferences": {
+            "$ref": "#/components/schemas/ProfilePreferences-Output"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileProject"
+            },
+            "maxItems": 100,
+            "title": "Projects",
+            "type": "array"
+          },
+          "skills": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileSkill-Output"
+            },
+            "maxItems": 200,
+            "title": "Skills",
+            "type": "array"
+          },
+          "target_roles": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileRole"
+            },
+            "maxItems": 30,
+            "title": "Target Roles",
+            "type": "array"
+          },
+          "total_years": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Years"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": ["id", "version", "created_at", "updated_at"],
+        "title": "ProfileRead",
+        "type": "object"
+      },
+      "ProfileRole": {
+        "properties": {
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceKind",
+            "default": "user"
+          }
+        },
+        "required": ["name"],
+        "title": "ProfileRole",
+        "type": "object"
+      },
+      "ProfileSkill-Input": {
+        "properties": {
+          "evidence": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "proficiency": {
+            "anyOf": [
+              {
+                "enum": ["beginner", "intermediate", "advanced", "expert"],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proficiency"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceKind",
+            "default": "user"
+          },
+          "status": {
+            "default": "possessed",
+            "enum": ["possessed", "not_possessed"],
+            "title": "Status",
+            "type": "string"
+          },
+          "years": {
+            "anyOf": [
+              {
+                "maximum": 80.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Years"
+          }
+        },
+        "required": ["name"],
+        "title": "ProfileSkill",
+        "type": "object"
+      },
+      "ProfileSkill-Output": {
+        "properties": {
+          "evidence": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "proficiency": {
+            "anyOf": [
+              {
+                "enum": ["beginner", "intermediate", "advanced", "expert"],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proficiency"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceKind",
+            "default": "user"
+          },
+          "status": {
+            "default": "possessed",
+            "enum": ["possessed", "not_possessed"],
+            "title": "Status",
+            "type": "string"
+          },
+          "years": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Years"
+          }
+        },
+        "required": ["name"],
+        "title": "ProfileSkill",
+        "type": "object"
+      },
+      "ProfileWrite": {
+        "properties": {
+          "education": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileEducation"
+            },
+            "maxItems": 20,
+            "title": "Education",
+            "type": "array"
+          },
+          "field_sources": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Field Sources",
+            "type": "object"
+          },
+          "preferences": {
+            "$ref": "#/components/schemas/ProfilePreferences-Input"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileProject"
+            },
+            "maxItems": 100,
+            "title": "Projects",
+            "type": "array"
+          },
+          "skills": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileSkill-Input"
+            },
+            "maxItems": 200,
+            "title": "Skills",
+            "type": "array"
+          },
+          "target_roles": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileRole"
+            },
+            "maxItems": 30,
+            "title": "Target Roles",
+            "type": "array"
+          },
+          "total_years": {
+            "anyOf": [
+              {
+                "maximum": 80.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Years"
+          }
+        },
+        "title": "ProfileWrite",
+        "type": "object"
+      },
+      "ProviderConfigRead": {
+        "properties": {
+          "configured": {
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "using_fake": {
+            "title": "Using Fake",
+            "type": "boolean"
+          }
+        },
+        "required": ["provider", "model", "configured", "using_fake"],
+        "title": "ProviderConfigRead",
+        "type": "object"
+      },
+      "SourceKind": {
+        "enum": ["user", "jd", "correction"],
+        "title": "SourceKind",
+        "type": "string"
+      },
+      "TrackingPatch": {
+        "properties": {
+          "application_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "saved",
+                  "planned",
+                  "applied",
+                  "chatting",
+                  "interviewing",
+                  "offered",
+                  "rejected",
+                  "withdrawn",
+                  "closed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Application Status"
+          },
+          "follow_up_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Follow Up At"
+          },
+          "interview_stage": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interview Stage"
+          },
+          "last_contact_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Contact At"
+          },
+          "next_action": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Action"
+          }
+        },
+        "title": "TrackingPatch",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": ["loc", "msg", "type"],
+        "title": "ValidationError",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "本地单用户岗位评估 API",
+    "title": "JobPilot-Agent API",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/config/provider": {
+      "get": {
+        "operationId": "provider_config_api_config_provider_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderConfigRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Provider Config",
+        "tags": ["config"]
+      }
+    },
+    "/api/evaluations": {
+      "post": {
+        "operationId": "post_evaluation_api_evaluations_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 8,
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvaluationCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Evaluation",
+        "tags": ["evaluations"]
+      }
+    },
+    "/api/evaluations/{job_id}": {
+      "get": {
+        "operationId": "get_evaluation_api_evaluations__job_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationJobRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Evaluation",
+        "tags": ["evaluations"]
+      }
+    },
+    "/api/evaluations/{job_id}/retry": {
+      "post": {
+        "operationId": "retry_evaluation_api_evaluations__job_id__retry_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retry Evaluation",
+        "tags": ["evaluations"]
+      }
+    },
+    "/api/health/live": {
+      "get": {
+        "operationId": "live_api_health_live_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Live",
+        "tags": ["health"]
+      }
+    },
+    "/api/health/ready": {
+      "get": {
+        "operationId": "ready_api_health_ready_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthRead"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Ready",
+        "tags": ["health"]
+      }
+    },
+    "/api/positions": {
+      "get": {
+        "operationId": "list_positions_api_positions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "application_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Application Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PositionList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Positions",
+        "tags": ["positions"]
+      }
+    },
+    "/api/positions/{position_id}": {
+      "delete": {
+        "operationId": "delete_position_api_positions__position_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "position_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Position Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Position",
+        "tags": ["positions"]
+      },
+      "get": {
+        "operationId": "get_position_api_positions__position_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "position_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Position Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PositionDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Position",
+        "tags": ["positions"]
+      }
+    },
+    "/api/positions/{position_id}/corrections": {
+      "post": {
+        "operationId": "create_correction_api_positions__position_id__corrections_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "position_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Position Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectionCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorrectionRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Correction",
+        "tags": ["positions"]
+      }
+    },
+    "/api/positions/{position_id}/evaluations": {
+      "post": {
+        "operationId": "reevaluate_position_api_positions__position_id__evaluations_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "position_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Position Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reevaluate Position",
+        "tags": ["positions"]
+      }
+    },
+    "/api/positions/{position_id}/tracking": {
+      "patch": {
+        "operationId": "patch_tracking_api_positions__position_id__tracking_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "position_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Position Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackingPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PositionSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Patch Tracking",
+        "tags": ["positions"]
+      }
+    },
+    "/api/profile": {
+      "get": {
+        "operationId": "get_profile_api_profile_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Profile",
+        "tags": ["profile"]
+      },
+      "put": {
+        "operationId": "put_profile_api_profile_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Profile",
+        "tags": ["profile"]
+      }
+    }
+  }
+}

@@ -1,12 +1,13 @@
 # 项目路线图
 
-## 当前阶段：开发前 / 首个 Spec 审阅
+## 当前阶段：V0.1 / Spec 001 已实现
 
 - 完成项目宪章、协作工作流和 SDD 模板；
 - 已于 2026-08-21 完成开发前技术架构评审，基线见 [`tech-stack.md`](tech-stack.md) 和 [`/.ai/decisions/`](../.ai/decisions/)；
-- 与用户审阅 `spec-001-job-evaluation-mvp`；
-- 解决 Spec 中会影响实现的开放问题；
-- 用户批准后再制定技术 Plan 和实施交接。
+- `spec-001-job-evaluation-mvp` 的开放问题已经确认或明确延后到 Technical Plan；
+- 用户已于 2026-08-21 批准 Spec 001；
+- Spec 001 已完成实施、返工和独立验收闭环；第 5 轮独立验收已签发 `PASS`，状态为 `Implemented`；
+- 缺陷闭环已固定为 `DEC-013`：先定义不变量和对抗性矩阵，阻塞性 G1 通过后才进入受影响组件与一次必要完整栈门禁。
 
 ## V0.1：岗位评估闭环
 

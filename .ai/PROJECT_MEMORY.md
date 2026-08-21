@@ -5,11 +5,11 @@
 | 字段 | 当前值 |
 | --- | --- |
 | 最后更新 | 2026-08-21 |
-| 项目阶段 | 开发前 / 技术基线已确认 / 首个 Spec 审阅 |
-| 代码状态 | 尚未开始实现 |
+| 项目阶段 | V0.1 / Spec 001 已实现 |
+| 代码状态 | 真实 Provider 兼容返工已通过用户验收；Spec 001 为 Implemented，已获准提交并推送 |
 | Git 仓库 | `origin = git@github.com:shi-YangYang/jobpilot-agent.git`，默认分支 `main` |
-| 当前 Spec | `/specs/spec-001-job-evaluation-mvp/spec.md`，`Draft` |
-| 当前实现任务 | 无；Spec 未批准前不得实施 |
+| 当前 Spec | `/specs/spec-001-job-evaluation-mvp/spec.md`，`Implemented` |
+| 当前实现任务 | Spec 001 已完成，等待下一项任务 |
 | 当前协调运行时 | Codex 下的 GPT |
 | 备用协调运行时 | OpenCode 下的 DeepSeek |
 
@@ -17,8 +17,9 @@
 
 - 项目宪章、SDD 结构和协调工作流已经初始化；
 - 用户已完成开发前技术架构评审，`/constitution/tech-stack.md` 及 `/.ai/decisions/DEC-001` 至 `DEC-005` 已记录 Accepted 基线；
-- 首个岗位评估 MVP Spec 仍需用户审阅开放问题并明确批准；
-- 尚未创建实施 Agent、验收 Agent 或返工 Agent；
+- 用户已于 2026-08-21 批准 Spec 001，Technical Plan 与实施交接已经创建；
+- 单一实施 Agent `/root/spec001_implementer` 已完成；首轮验收 Agent `/root/spec001_acceptor` 签发 `FAIL`；返工 Agent `/root/spec001_rework1` 已完成 RW-001 至 RW-007；原第 2 轮验收 Agent `/root/spec001_acceptor2` 被用户中断且未签发结论；第 3 轮独立验收 Agent `/root/spec001_acceptor3` 签发 `FAIL`；第 2 轮返工 Agent `/root/spec001_rework2` 已完成 `RW2-001` 与 `RW2-002`；第 4 轮验收 Agent `/root/spec001_acceptor4` 按用户要求中断且未签发结论；用户批准 `DEC-013` 后，第 3 轮实施 Agent `/root/spec001_rework3` 完成不变量矩阵和空 PATCH 修复；第 5 轮独立验收 Agent `/root/spec001_acceptor5` 已签发 `PASS`，完整证据见 `acceptance.md`；
+- 用户真实接入基元律动后暴露通用 OpenAI-compatible 结构化输出缺陷；用户明确要求协调 Agent 直接修复且不创建子 Agent。第 4 轮返工已完成，Backend 34/34、真实 `deepseek-v4-flash` Smoke 成功，详见 `rework-4.md`；用户已确认结果并要求提交、推送，Spec 001 恢复为 `Implemented`；
 - GitHub 远程仓库已经创建并配置为 `origin`；
 - 项目已采用 MIT License。
 
@@ -42,6 +43,15 @@
 | D-014 | 使用项目自有 LLM Provider Protocol、OpenAI-compatible 首个适配器、PostgreSQL Checkpointer 和 Pydantic 结构化输出门禁；API Key 由 `.env` 提供（[DEC-004](decisions/DEC-004-llm-workflow-boundaries.md)） |
 | D-015 | 使用 Ruff/Pyright、ESLint/Prettier、pytest/Vitest/Playwright；GitHub Actions 执行 CI，版本 Tag 发布 GHCR 镜像（[DEC-005](decisions/DEC-005-quality-testing-and-release.md)） |
 | D-016 | 用户明确要求 commit/push 后直接执行，不为 Git 动作创建子 Agent或额外验证；该偏好不取消 SDD 独立验收（[DEC-006](decisions/DEC-006-direct-git-submission.md)） |
+| D-017 | Spec 001 的首批用户覆盖软件工程与 AI 工程岗位，不限定为仅 AI 工程岗位（[DEC-007](decisions/DEC-007-initial-user-scope.md)） |
+| D-018 | 接受当前六个维度、权重和 75/55 建议阈值作为实验性的 `match-v0.1`；分数不是录用概率，未知信息单独影响覆盖率和置信度（[DEC-008](decisions/DEC-008-match-v0-1-baseline.md)） |
+| D-019 | V0.1 仅通过结构化表单录入和修正用户画像，不支持 PDF/Word 上传解析或简历文本自动预填（[DEC-009](decisions/DEC-009-structured-profile-input.md)） |
+| D-020 | Spec 001 采用分层性能目标：创建任务 P95 ≤ 1 秒，状态/结果查询 P95 ≤ 500 毫秒，无重试的常规评估执行 P95 目标 ≤ 60 秒（[DEC-010](decisions/DEC-010-performance-baseline.md)） |
+| D-021 | Spec 001 保持模型供应商中立；参考 Provider、模型和单次分析预算必须在实施前由 Technical Plan 固定（[DEC-011](decisions/DEC-011-provider-selection-deferred-to-plan.md)） |
+| D-022 | SDD 不设置任意时间上限；通过最小上下文、编码前预检、规范命令、验证账本、证据失效边界、容器隔离和风险驱动验收消除重复工作（[DEC-012](decisions/DEC-012-evidence-driven-execution-efficiency.md)） |
+| D-023 | 高风险行为和缺陷必须先定义不变量与对抗性矩阵；阻塞性 G1 未通过时短路后续门禁（[DEC-013](decisions/DEC-013-invariant-driven-defect-closure.md)） |
+| D-024 | DEC-013 执行修订：小型返工由实施 Agent运行 G1/受影响 G2，验收 Agent复用有效 G2/G3、以不同数据/断言运行独立 G1，并作为唯一 G4 所有者；不重建脚手架、不重复历史和中间外部文档同步；优化结论必须由实际分段墙钟和重复次数证明（[DEC-013](decisions/DEC-013-invariant-driven-defect-closure.md)） |
+| D-025 | OpenAI-compatible 结构化输出必须能力感知：完整发送 Pydantic Schema，只有校验成功才缓存 `json_schema/json_object/prompt` 能力，思考控制不受支持时安全降级，修复输出只在内存中回传且不记录原文（[DEC-004](decisions/DEC-004-llm-workflow-boundaries.md)） |
 
 后续重要决策必须在 `/.ai/decisions/` 创建独立记录；本表只保留摘要和索引。
 
@@ -49,10 +59,7 @@
 
 | ID | 问题 | 最晚决定时点 |
 | --- | --- | --- |
-| Q-001 | 首批用户是否限定为 AI 工程岗位求职者 | 批准首个 Spec 前 |
 | Q-002 | GitHub 仓库当前可见性及正式公开时点 | 对外发布前 |
-| Q-005 | 首个模型供应商及预算上限 | 制定首个技术 Plan 前 |
-| Q-006 | 是否接受评分维度、权重和建议阈值草案 | 批准首个 Spec 前 |
 
 ## Codex → OpenCode 交接约定
 
