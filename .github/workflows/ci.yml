@@ -98,6 +98,13 @@ jobs:
           node --version
           pnpm --version
 
+      - name: Configure public GitHub dependency access
+        shell: pwsh
+        run: |
+          git config --global url."https://github.com/".insteadOf "git+ssh://git@github.com/"
+          git config --global --add url."https://github.com/".insteadOf "ssh://git@github.com/"
+          git config --global --add url."https://github.com/".insteadOf "git@github.com:"
+
       - name: Install Companion dependencies
         working-directory: companion
         run: pnpm install --frozen-lockfile
