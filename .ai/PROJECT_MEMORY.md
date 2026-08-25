@@ -1,90 +1,75 @@
 # JobPilot-Agent 项目记忆
 
-> Codex/GPT、OpenCode/DeepSeek 和维护者共享的长期上下文。只记录稳定事实，不保存聊天流水或模型推理。
+> Codex/GPT、OpenCode/DeepSeek 和维护者共享的仓库级长期上下文。只记录稳定事实，不保存聊天流水、模型推理或敏感数据。
 
 | 字段 | 当前值 |
 | --- | --- |
-| 最后更新 | 2026-08-21 |
-| 项目阶段 | V0.1 / Spec 001 已实现 |
-| 代码状态 | 真实 Provider 兼容返工已通过用户验收；Spec 001 为 Implemented，已获准提交并推送 |
+| 最后更新 | 2026-08-26 |
+| 项目阶段 | V0.2 / Spec 002 已实现并通过独立验收 |
+| 代码状态 | Spec 001 与 Spec 002 均已实现；Spec 002 最终验收 `PASS`，具体提交状态以 Git 为准 |
 | Git 仓库 | `origin = git@github.com:shi-YangYang/jobpilot-agent.git`，默认分支 `main` |
-| 当前 Spec | `/specs/spec-001-job-evaluation-mvp/spec.md`，`Implemented` |
-| 当前实现任务 | Spec 001 已完成，等待下一项任务 |
+| 当前 Spec | `/specs/spec-002-controlled-recruiting-automation/spec.md` |
+| 当前任务 | Spec 002 已收口；下一项用户决策为 Windows 代码签名或后续 Spec |
 | 当前协调运行时 | Codex 下的 GPT |
 | 备用协调运行时 | OpenCode 下的 DeepSeek |
 
-## 当前工作状态
+## 已完成状态
 
-- 项目宪章、SDD 结构和协调工作流已经初始化；
-- 用户已完成开发前技术架构评审，`/constitution/tech-stack.md` 及 `/.ai/decisions/DEC-001` 至 `DEC-005` 已记录 Accepted 基线；
-- 用户已于 2026-08-21 批准 Spec 001，Technical Plan 与实施交接已经创建；
-- 单一实施 Agent `/root/spec001_implementer` 已完成；首轮验收 Agent `/root/spec001_acceptor` 签发 `FAIL`；返工 Agent `/root/spec001_rework1` 已完成 RW-001 至 RW-007；原第 2 轮验收 Agent `/root/spec001_acceptor2` 被用户中断且未签发结论；第 3 轮独立验收 Agent `/root/spec001_acceptor3` 签发 `FAIL`；第 2 轮返工 Agent `/root/spec001_rework2` 已完成 `RW2-001` 与 `RW2-002`；第 4 轮验收 Agent `/root/spec001_acceptor4` 按用户要求中断且未签发结论；用户批准 `DEC-013` 后，第 3 轮实施 Agent `/root/spec001_rework3` 完成不变量矩阵和空 PATCH 修复；第 5 轮独立验收 Agent `/root/spec001_acceptor5` 已签发 `PASS`，完整证据见 `acceptance.md`；
-- 用户真实接入基元律动后暴露通用 OpenAI-compatible 结构化输出缺陷；用户明确要求协调 Agent 直接修复且不创建子 Agent。第 4 轮返工已完成，Backend 34/34、真实 `deepseek-v4-flash` Smoke 成功，详见 `rework-4.md`；用户已确认结果并要求提交、推送，Spec 001 恢复为 `Implemented`；
-- GitHub 远程仓库已经创建并配置为 `origin`；
-- 项目已采用 MIT License。
+- Spec 001 岗位评估 MVP 已完成实施、返工和独立验收，第 5 轮验收为 `PASS`；
+- 通用 OpenAI-compatible Provider 已支持能力感知的 JSON Schema、JSON Object 和提示词降级，并以 Pydantic 作为统一结构化输出门禁；
+- Spec 002 已实现 Docker 业务核心、Vue 产品界面、Windows Electron Companion、BOSS Connector、Pipeline、项目内日历、通知、加密沟通、审批、跟进和紧急停止；
+- Spec 002 最终独立验收于 2026-08-26 签发 `PASS`：Backend、Frontend、Companion G1/G2，Contract/Build G3，packaged Electron G4，真实只读 G5 和单动作真实 G6 均有有效证据；
+- G4 最终墙钟 71.99s，实际启动 packaged 候选并执行 Electron E2E 恰为一次；真实 G5/G6 保存证据未变，最终验收真实动作和消息新增均为 0；
+- Windows package 仍为 unsigned；正式公开分发前需要代码签名决策和新的发布候选验收；
+- 2026-08-26 已将 Spec 002 的 49 份中间交接、返工和真实验证 Markdown 合并进最终实施/验收记录，并清理约 2.14 GiB 工作区可再生产物、四个未使用的 Spec 002 验收镜像以及约 454.5 MiB Docker 依赖缓存卷；`.env`、固定 Node 工具链、备份、PostgreSQL 数据卷和主项目镜像均保留；
+- GitHub 远程已经配置，项目采用 MIT License。
 
-## 已确认方向
+## 稳定产品与工程边界
 
-| ID | 结论 |
+| 范围 | 稳定结论 |
 | --- | --- |
-| D-001 | 项目采用 SDD，功能实现必须来自用户已批准的 Spec |
-| D-002 | MVP 先验证岗位评估单一闭环 |
-| D-003 | 产品 MVP 使用单一 LangGraph Workflow，不使用 Multi-Agent 产品架构 |
-| D-004 | 首版只要求用户手动输入 JD |
-| D-005 | 匹配结果必须带维度、证据和置信度 |
-| D-006 | 投递状态与下一步行动分开建模 |
-| D-007 | 外部副作用必须 Human-in-the-loop |
-| D-008 | Codex 和 OpenCode 共用根目录 `AGENTS.md` 与仓库内持久化上下文 |
-| D-009 | 项目采用 MIT License |
-| D-010 | 开发协调采用协调 Agent → 单一实施 Agent → 独立验收 Agent 的闭环 |
-| D-011 | MVP 是无账号、无多租户的本地单用户 Web 应用；前端、后端和 PostgreSQL 全部使用 Docker Compose，Nginx 是唯一入口（[DEC-001](decisions/DEC-001-local-container-runtime.md)） |
-| D-012 | 前端采用 Vue 3/Vite/TypeScript strict/pnpm，后端采用 Python 3.13/FastAPI/SQLAlchemy 2.0/uv，并保持端到端异步（[DEC-002](decisions/DEC-002-runtime-and-dependencies.md)） |
-| D-013 | 后端采用模块化单体；OpenAPI 生成前端类型；评估是 PostgreSQL 持久化异步任务，前端轮询且默认单 Worker（[DEC-003](decisions/DEC-003-api-and-job-architecture.md)） |
-| D-014 | 使用项目自有 LLM Provider Protocol、OpenAI-compatible 首个适配器、PostgreSQL Checkpointer 和 Pydantic 结构化输出门禁；API Key 由 `.env` 提供（[DEC-004](decisions/DEC-004-llm-workflow-boundaries.md)） |
-| D-015 | 使用 Ruff/Pyright、ESLint/Prettier、pytest/Vitest/Playwright；GitHub Actions 执行 CI，版本 Tag 发布 GHCR 镜像（[DEC-005](decisions/DEC-005-quality-testing-and-release.md)） |
-| D-016 | 用户明确要求 commit/push 后直接执行，不为 Git 动作创建子 Agent或额外验证；该偏好不取消 SDD 独立验收（[DEC-006](decisions/DEC-006-direct-git-submission.md)） |
-| D-017 | Spec 001 的首批用户覆盖软件工程与 AI 工程岗位，不限定为仅 AI 工程岗位（[DEC-007](decisions/DEC-007-initial-user-scope.md)） |
-| D-018 | 接受当前六个维度、权重和 75/55 建议阈值作为实验性的 `match-v0.1`；分数不是录用概率，未知信息单独影响覆盖率和置信度（[DEC-008](decisions/DEC-008-match-v0-1-baseline.md)） |
-| D-019 | V0.1 仅通过结构化表单录入和修正用户画像，不支持 PDF/Word 上传解析或简历文本自动预填（[DEC-009](decisions/DEC-009-structured-profile-input.md)） |
-| D-020 | Spec 001 采用分层性能目标：创建任务 P95 ≤ 1 秒，状态/结果查询 P95 ≤ 500 毫秒，无重试的常规评估执行 P95 目标 ≤ 60 秒（[DEC-010](decisions/DEC-010-performance-baseline.md)） |
-| D-021 | Spec 001 保持模型供应商中立；参考 Provider、模型和单次分析预算必须在实施前由 Technical Plan 固定（[DEC-011](decisions/DEC-011-provider-selection-deferred-to-plan.md)） |
-| D-022 | SDD 不设置任意时间上限；通过最小上下文、编码前预检、规范命令、验证账本、证据失效边界、容器隔离和风险驱动验收消除重复工作（[DEC-012](decisions/DEC-012-evidence-driven-execution-efficiency.md)） |
-| D-023 | 高风险行为和缺陷必须先定义不变量与对抗性矩阵；阻塞性 G1 未通过时短路后续门禁（[DEC-013](decisions/DEC-013-invariant-driven-defect-closure.md)） |
-| D-024 | DEC-013 执行修订：小型返工由实施 Agent运行 G1/受影响 G2，验收 Agent复用有效 G2/G3、以不同数据/断言运行独立 G1，并作为唯一 G4 所有者；不重建脚手架、不重复历史和中间外部文档同步；优化结论必须由实际分段墙钟和重复次数证明（[DEC-013](decisions/DEC-013-invariant-driven-defect-closure.md)） |
-| D-025 | OpenAI-compatible 结构化输出必须能力感知：完整发送 Pydantic Schema，只有校验成功才缓存 `json_schema/json_object/prompt` 能力，思考控制不受支持时安全降级，修复输出只在内存中回传且不记录原文（[DEC-004](decisions/DEC-004-llm-workflow-boundaries.md)） |
+| SDD | 行为变化必须经过 Draft Spec → 用户批准 → Plan → 实施 → 独立验收；中间 Agent 不给自己的实现签发 PASS |
+| 产品架构 | 本地单用户 Vue + FastAPI + PostgreSQL Docker 核心；Electron Companion 负责 Windows 可见浏览器、调度和系统通知 |
+| 产品 Agent | 使用单一 LangGraph Workflow，不采用产品内 Multi-Agent |
+| 外部动作 | 规则内自动执行、规则外确认；薪资、面试、Offer、拒绝和个人资料始终需要用户确认 |
+| 首联顺序 | 搜索 → 岗位详情 → 详情内“立即沟通/继续沟通”弹窗 → 单次发送；回复和跟进才进入既有聊天 |
+| 发送结果 | 只允许一种提交方式和一次提交；成功需新稳定平台对象、编辑区清空并重开后持久可见；`unknown` 停止且不重试 |
+| 真实验收 | G5 是真实三页只读且写动作 0；G6 是用户精确授权的单岗位单消息 Smoke，不得为回归测试重复发送 |
+| 数据安全 | 消息正文应用层 AES-GCM 加密；禁止把 API Key、Cookie、真实正文、联系方式、简历或 userData 写入仓库、日志或 package |
+| 测试隔离 | Backend 破坏性测试必须带隔离 Compose project 标记；dev/runtime 镜像使用不同显式 tag；主数据库不得作为测试数据库 |
+| Connector | 生产适配不依赖 Fixture 专用属性；Origin、路径、结构、身份或结果不确定时进入 `incompatible`/失败关闭 |
+| 发布 | Windows 11 x64 是 Spec 002 交付平台；当前安装包未签名，macOS/Linux 不在本 Spec 承诺内 |
 
-后续重要决策必须在 `/.ai/decisions/` 创建独立记录；本表只保留摘要和索引。
+## 事实来源
+
+- 当前需求与状态：`/specs/spec-002-controlled-recruiting-automation/spec.md`；
+- 技术计划与验证入口：`/specs/spec-002-controlled-recruiting-automation/plan.md`；
+- 最终实现摘要：`/specs/spec-002-controlled-recruiting-automation/implementation-report.md`；
+- 最终独立验收、逐项映射和压缩返工历史：`/specs/spec-002-controlled-recruiting-automation/acceptance.md`；
+- 长期决策：`/.ai/decisions/DEC-001`～`DEC-016` 和 `/.ai/decisions/README.md`；
+- 跨功能边界：`/constitution/mission.md`、`roadmap.md`、`tech-stack.md`。
+
+不得以对话记忆、已删除的中间报告或旧构建产物覆盖上述事实来源。
 
 ## 待用户决定
 
 | ID | 问题 | 最晚决定时点 |
 | --- | --- | --- |
 | Q-002 | GitHub 仓库当前可见性及正式公开时点 | 对外发布前 |
+| Q-003 | Windows 公开分发的代码签名证书与发布流程 | 首次公开安装包前 |
 
 ## Codex → OpenCode 交接约定
 
-当 Codex/GPT 的额度不足、上下文被压缩或用户切换到 OpenCode/DeepSeek 时：
+运行时从 Codex/GPT 切换到 OpenCode/DeepSeek 时：
 
-1. 交出方先更新本文件的当前状态；
-2. 同步当前 Spec 状态、任务交接、实施报告和最新独立验收记录；
-3. 记录仍在运行或已完成但尚未处理的子 Agent；
-4. 接手方按照 `/AGENTS.md` 和 `/.ai/prompts/context-recovery.md` 的顺序恢复上下文；
-5. 接手方不得无依据重复创建 Agent、跳过已有报告或把模型切换当成任务取消；
-6. 模型切换不改变已批准需求、角色权限和验收门禁。
-
-## 交接检查清单
-
-- 当前 Spec 和状态；
-- 当前任务及任务交接文件；
-- 已完成且已验证的事实；
-- 实施/验收/返工 Agent 状态和报告路径；
-- 未完成工作、阻塞项及所需用户决定；
-- 工作区未提交修改；
-- 最近执行的测试和未执行的验证。
+1. 交出方更新本文件的当前状态和任务；
+2. 接手方按 `/AGENTS.md`、宪章、本文件、当前 Spec 的顺序恢复；
+3. 只读取当前任务需要的规范文件，不恢复已合并删除的中间交接文档；
+4. 模型切换不改变角色、权限、已批准需求或验收门禁；
+5. 外部消息、投递、账号和数据修改仍需用户授权。
 
 ## 记忆卫生
 
-- 不写入 API Key、Cookie、访问令牌或账号信息；
-- 不写入真实简历、联系方式、薪资、聊天和面试隐私；
-- 不保存临时猜测；未确认内容只放入“待用户决定”；
-- 详细历史由 Git、Spec、决策记录和报告承担，本文件不重复全文。
+- 不写入 API Key、Cookie、访问令牌、账号、真实消息、简历、联系方式、薪资或面试隐私；
+- 不保存临时猜测、逐步调试流水或已被后续候选替换的哈希账本；
+- 详细代码历史由 Git 承担，当前事实由 Spec、Plan、最终实施报告和最终验收记录承担。

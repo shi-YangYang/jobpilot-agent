@@ -4,9 +4,9 @@
 
 An explainable AI career assistant for job analysis, matching, application tracking, and interview preparation.
 
-JobPilot-Agent 面向中文软件工程与 AI 工程岗位求职者，提供可解释的岗位分析、匹配判断、投递建议与求职过程记录。V0.1 是本地单用户 Web 应用，使用结构化画像、手动粘贴的 JD 和可追溯证据完成岗位评估闭环。
+JobPilot-Agent 面向中文软件工程与 AI 工程岗位求职者，提供可解释的岗位分析、匹配判断和受控求职自动化。Docker 中的本地单用户 Web 应用管理画像、评估、Pipeline、沟通、日历和审计；Windows Electron Companion 使用专用可见浏览器执行用户授权范围内的 BOSS 页面动作。
 
-第一版聚焦“用户画像 → JD 分析 → 可解释匹配 → 投递建议 → 结果记录”闭环，不提供自动投递、自动联系 HR 或批量操作。
+V0.1 的“用户画像 → JD 分析 → 可解释匹配 → 投递建议 → 结果记录”已经实现。V0.2 的自动化业务核心、Electron Companion 和合成 BOSS Fixture 闭环已经完成，但真实 BOSS 页面 Connector 尚未完成适配与验收，因此 Spec 002 仍处于实施中。Connector 默认关闭；薪资、面试、Offer、拒绝和个人资料等高风险动作始终需要用户确认。
 
 ## 目录
 
@@ -62,11 +62,35 @@ LLM_API_KEY=replace-with-your-key
 
 请先确认所选模型名仍受 Provider 支持。密钥不会返回前端，也不得提交到 Git。
 
+受控自动化还要求在 `.env` 中配置独立的 32-byte base64 本地加密密钥：
+
+```dotenv
+AUTOMATION_MASTER_KEY=replace-with-32-byte-base64
+```
+
+可以使用 `openssl rand -base64 32` 生成。Windows PowerShell 也可以运行：
+
+```powershell
+$bytes = New-Object byte[] 32
+[Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
+[Convert]::ToBase64String($bytes)
+```
+
+Windows 11 上启动 Companion 开发运行时：
+
+```powershell
+Set-Location companion
+corepack pnpm install --frozen-lockfile
+corepack pnpm start
+```
+
+返回 Web 的自动化设置页生成 6 位配对码，在 Companion 中完成配对。启用 Connector 前必须确认平台风险、配置搜索任务、允许运行时段、门槛、预算和消息模板。当前 Squirrel 构建尚未代码签名；`corepack pnpm make` 生成的是 unsigned 候选，不应把它表述为正式签名发行版。
+
 ## 使用
 
 首次使用时先打开“我的画像”，通过结构化表单填写可以确认的信息；空字段保持未知。随后在岗位页粘贴 JD，系统会异步生成岗位解析、证据状态、`match-v0.1` 分数、覆盖率、置信度、投递建议和面试准备。
 
-分数表示当前规则下的岗位匹配程度，不是录用概率。`unknown` 表示信息不足，不等于用户缺少能力。系统不会自动投递或发送外部消息。
+分数表示当前规则下的岗位匹配程度，不是录用概率。`unknown` 表示信息不足，不等于用户缺少能力。自动化只会在用户已启用且满足搜索范围、时段、门槛、预算和安全策略时执行低风险文字动作；结果无法确认时进入 `unknown` 并暂停，不会自动重放。
 
 常用运维命令：
 
@@ -92,10 +116,13 @@ sh scripts/restore.sh backups/jobpilot.dump
 ## 项目状态
 
 - Spec 001 已完成实施、返工与独立验收，第 5 轮独立验收结论为 `PASS`；
+- Spec 002 尚未完成；第 8 轮 `PASS` 只适用于 production Docker、Windows packaged Electron、Fake Provider 和 loopback 合成 BOSS Fixture；
+- 自动化业务核心、密文、追溯、P95、三层删除及合成闭环已有证据，但生产 Connector 仍依赖 Fixture 专用 DOM 属性；
 - MVP 采用单一 LangGraph Workflow，不引入产品内 Multi-Agent、Redis 或向量数据库；
 - 自动化路径使用确定性 Fake Provider；真实模型 Smoke Test 需要用户显式配置并承担调用费用；
+- 真实 BOSS 搜索、JD、聊天只读适配和单岗位发送 Smoke 均尚未运行；在完成前不得宣称真实 BOSS 兼容。项目不绕过验证码、风控或平台限制；
 - 当前协调运行时为 Codex/GPT，后续可由 OpenCode/DeepSeek 依据仓库中的持久化上下文继续维护；
-- 尚无正式稳定版本、公网部署或兼容性承诺。
+- 尚无正式稳定版本、公网部署、Windows 代码签名或 macOS/Linux 兼容性承诺。
 
 ## 开发流程
 
@@ -128,6 +155,7 @@ sh scripts/restore.sh backups/jobpilot.dump
 | SDD 目录与状态规则 | [specs/README.md](specs/README.md) |
 | Spec 模板 | [specs/_template/spec.md](specs/_template/spec.md) |
 | 首个 MVP 规格 | [specs/spec-001-job-evaluation-mvp/spec.md](specs/spec-001-job-evaluation-mvp/spec.md) |
+| 受控求职自动化规格 | [specs/spec-002-controlled-recruiting-automation/spec.md](specs/spec-002-controlled-recruiting-automation/spec.md) |
 | Agent 协作约束 | [AGENTS.md](AGENTS.md) |
 | 项目长期记忆与交接 | [.ai/PROJECT_MEMORY.md](.ai/PROJECT_MEMORY.md) |
 | 实施与验收流程 | [.ai/workflows/implementation.md](.ai/workflows/implementation.md)、[.ai/workflows/acceptance.md](.ai/workflows/acceptance.md) |
@@ -142,7 +170,7 @@ sh scripts/restore.sh backups/jobpilot.dump
 - 后端：Python 3.13、uv、FastAPI、Pydantic、SQLAlchemy 2.0、Alembic、asyncpg；
 - 工作流：单一 LangGraph Workflow、PostgreSQL Checkpointer、项目自有 `LLMProvider` Protocol；
 - 数据：PostgreSQL，持久化异步任务，前端轮询状态；
-- 运行：前端、后端和数据库全部使用 Docker Compose，Nginx 提供唯一的本地入口；
+- 运行：前端、后端和数据库使用 Docker Compose，Nginx 提供唯一的本地 Web 入口；Windows Electron Companion 提供隔离的专用可见浏览器；
 - 质量：Ruff、Pyright、ESLint、Prettier、pytest、Vitest 和 Playwright；
 - 发布：GitHub Actions 执行完整 CI，版本 Tag 发布容器镜像到 GHCR。
 

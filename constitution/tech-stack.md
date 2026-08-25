@@ -1,21 +1,23 @@
 # 技术栈与架构基线
 
-> 状态：`Accepted`。本基线于 2026-08-21 在开发前架构评审中由用户确认，不代表任何功能 Spec 已获批准，也不授权开始业务实现。
+> 状态：`Accepted`。本基线于 2026-08-21 在开发前架构评审中由用户确认；具体功能授权与交付状态以对应 Spec 和独立验收记录为准。
 
 ## 当前状态
 
 - 前后端、PostgreSQL、容器、CI 与测试工程已经初始化；Spec 001 第 5 轮独立验收已签发 `PASS`，当前状态为 `Implemented`；
 - `spec-001-job-evaluation-mvp` 已于 2026-08-21 获用户批准并进入实施流程；
+- `spec-002-controlled-recruiting-automation` 的业务核心、Electron Companion、真实 BOSS Connector 只读链与经授权发送链均已完成；最终独立验收已覆盖 G1～G6 并签发 `PASS`，当前状态为 `Implemented`。Windows 候选仍为 unsigned；
 - 本文固定跨功能技术边界，具体业务实现仍须经过 `Spec → 用户批准 → Plan → 实施 → 独立验收`；
 - 版本号的精确补丁版本应在初始化工程时选择当时仍受支持的稳定版本，并写入锁文件与版本文件。
 
 ## 产品运行形态
 
 - MVP 是本地单用户 Web 应用，不包含注册、登录、账号体系或多租户；
-- 前端、后端和 PostgreSQL 全部通过 Docker Compose 运行；
+- Vue 前端、FastAPI 后端和 PostgreSQL 业务核心通过 Docker Compose 运行；
 - 开发配置使用 Bind Mount 和热更新，运行配置使用多阶段构建产生的不可变镜像；
 - 生产式运行只把 Nginx 映射到宿主机 `127.0.0.1`，FastAPI 和 PostgreSQL 仅在 Docker 内部网络可访问；
 - Nginx 提供 Vue 静态资源，并将 `/api` 反向代理到 FastAPI；开发环境由 Vite Dev Server 使用同一路径代理 API。
+- Windows 11 宿主机运行 Electron Companion，负责专用可见浏览器、隔离 Session、调度、托盘和系统通知；业务事实仍由 FastAPI/PostgreSQL 管理。
 
 相关决策：[DEC-001](../.ai/decisions/DEC-001-local-container-runtime.md)。
 
@@ -24,6 +26,9 @@
 ```mermaid
 flowchart LR
     U[本地用户浏览器] -->|localhost| G[Nginx / Vite]
+    U -->|启用与接管| C[Windows Electron Companion]
+    C -->|专用可见 Session| B[BOSS 直聘网页]
+    C -->|127.0.0.1 认证 API| API
     G -->|/api| API[FastAPI 模块化单体]
     API --> APP[(PostgreSQL 业务表)]
     API --> Q[单进程异步任务队列]
@@ -90,6 +95,15 @@ flowchart LR
 - CI 重新导出并生成类型，发现差异时失败，防止前后端契约漂移；
 - API 使用 `/api` 前缀；版本策略在首个需要不兼容变更的 Technical Plan 中确定，不提前制造无用版本层。
 
+## Electron Companion 扩展
+
+- Companion 使用 Electron `43.4.1`、Electron Forge `7.11.2`、Node.js `24.13.0` 和 pnpm `11.20.0`；主进程管理应用生命周期、专用 Chromium Session、系统托盘和通知；
+- BOSS 页面必须启用沙箱并关闭 Node Integration；Preload 只暴露最小化白名单接口；
+- Companion 通过仅监听 `127.0.0.1` 的短期认证 API 与 FastAPI 通信，不直接连接 PostgreSQL；
+- 专用 BOSS Session 与用户日常浏览器隔离，不保存账号密码，并提供一键清除；
+- 首版只验收 Windows 11；macOS/Linux 保持架构可移植性但不进入 Spec 002 交付承诺；
+- 该扩展不授权未公开接口、验证码识别、设备伪装、反爬绕过或无头持续抓取。
+
 ## 异步评估任务
 
 - 创建评估返回 `202 Accepted` 和任务 ID，前端通过 Vue Query 轮询状态与结果；
@@ -140,7 +154,7 @@ flowchart LR
 | 后端单元测试 | pytest，Fake `LLMProvider` | 领域规则、Schema、错误分类和重试边界 |
 | 后端集成测试 | pytest + AnyIO + HTTPX + 真实 PostgreSQL | API、事务、迁移、任务状态和 Checkpointer 协作 |
 | 前端单元/组件测试 | Vitest + Vue Test Utils + MSW | 用户可见交互、API 状态、轮询停止和缓存失效 |
-| 端到端测试 | Playwright + 完整容器栈 + Fake Provider | 创建评估、查看进度、获得结果、失败重试和删除记录 |
+| 端到端测试 | Playwright + 完整容器栈 + Fake Provider + packaged Electron/loopback Fixture | 岗位发现、评估、受控联系、风险分流、unknown、停止、密文、追溯和删除 |
 | Spec 验收 | 独立验收 Agent | 逐项映射已批准需求与验收标准，签发 PASS/FAIL/BLOCKED |
 
 禁止用 SQLite 替代 PostgreSQL 集成测试。真实模型调用仅可作为手动、显式启用的 Smoke Test，不进入普通 CI。
@@ -172,7 +186,7 @@ flowchart LR
 - 账号系统、多租户和公网 SaaS 部署；
 - Redis、Celery 和分布式任务队列；
 - pgvector 或其他向量数据库；
-- 浏览器插件、招聘平台自动化和自动投递；
+- BOSS 以外的招聘平台 Connector、未公开招聘平台 API 和规避平台控制的自动化；
 - 产品内 Multi-Agent、微服务和分布式部署；
 - SSE、WebSocket、自动备份服务和第三方遥测平台；
 - Axios、LiteLLM 和直接暴露 LangChain 类型的业务接口。
