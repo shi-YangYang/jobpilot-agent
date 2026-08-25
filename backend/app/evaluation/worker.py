@@ -133,9 +133,21 @@ class EvaluationWorker:
                 profile_snapshot = job.profile_snapshot
                 corrections = job.input_corrections
                 thread_id = job.workflow_thread_id
+                max_input_tokens = job.input_token_budget or self.settings.llm_max_input_tokens
+                max_output_tokens = job.output_token_budget or self.settings.llm_max_output_tokens
+                max_provider_requests = (
+                    job.provider_request_budget or self.settings.llm_max_provider_requests
+                )
             state = cast(
                 WorkflowState,
-                {"jd_text": jd_text, "profile": profile_snapshot, "corrections": corrections},
+                {
+                    "jd_text": jd_text,
+                    "profile": profile_snapshot,
+                    "corrections": corrections,
+                    "max_input_tokens": max_input_tokens,
+                    "max_output_tokens": max_output_tokens,
+                    "max_provider_requests": max_provider_requests,
+                },
             )
             output = await self.graph.ainvoke(
                 state,

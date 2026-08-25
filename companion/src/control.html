@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>JobPilot Companion</title>
+    <style>
+      :root {
+        font-family: "Microsoft YaHei", sans-serif;
+        color: #e2e8f0;
+        background: #0f172a;
+      }
+      body {
+        margin: 0;
+        padding: 20px;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 22px;
+      }
+      p {
+        color: #94a3b8;
+        line-height: 1.5;
+      }
+      #status {
+        padding: 12px;
+        border: 1px solid #334155;
+        border-radius: 8px;
+        background: #111c31;
+        color: #bfdbfe;
+      }
+      #diagnostic-result {
+        min-height: 20px;
+        margin: 10px 0 0;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        color: #a7f3d0;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        margin-top: 16px;
+      }
+      input,
+      button {
+        box-sizing: border-box;
+        width: 100%;
+        min-height: 38px;
+        border-radius: 7px;
+        border: 1px solid #475569;
+        padding: 8px 10px;
+      }
+      input {
+        background: #111827;
+        color: #f8fafc;
+      }
+      button {
+        cursor: pointer;
+        background: #2563eb;
+        color: white;
+        font-weight: 700;
+      }
+      button.secondary {
+        background: #1e293b;
+      }
+      button.danger {
+        background: #b91c1c;
+      }
+      .wide {
+        grid-column: 1 / -1;
+      }
+      label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: #cbd5e1;
+      }
+      label input {
+        width: auto;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>JobPilot Companion</h1>
+    <p>
+      专用可见浏览器。登录、验证码与风控由你亲自处理，出现歧义时自动化会停止。
+    </p>
+    <div id="status">正在检查状态…</div>
+    <div class="grid">
+      <input
+        id="pairing-code"
+        class="wide"
+        inputmode="numeric"
+        maxlength="6"
+        placeholder="输入 Web 设置页的 6 位配对码"
+      />
+      <button id="pair" class="wide">配对 Companion</button>
+      <button id="open-boss-readonly" class="wide">
+        打开 BOSS（只读诊断）
+      </button>
+      <button id="inspect-boss-readonly" class="secondary wide">
+        检查当前 BOSS 页面结构
+      </button>
+      <button id="sync-boss-readonly" class="secondary wide">
+        只读同步当前页
+      </button>
+      <button id="open-boss">打开自动化浏览器</button>
+      <button id="take-over" class="secondary">接管浏览器</button>
+      <button id="open-web" class="secondary">打开 JobPilot Web</button>
+      <button id="clear-session" class="secondary">
+        退出并清除 BOSS Session
+      </button>
+      <button id="emergency-stop" class="danger wide">
+        紧急停止全部自动化
+      </button>
+      <label class="wide"
+        ><input id="autostart" type="checkbox" /> Windows
+        登录后启动（默认关闭）</label
+      >
+    </div>
+    <pre id="diagnostic-result"></pre>
+    <script src="../dist/src/control.js"></script>
+  </body>
+</html>

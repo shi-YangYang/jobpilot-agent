@@ -18,45 +18,47 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
 
       - name: Create local configuration
-        run: cp .env.example .env
+        run: |
+          cp .env.example .env
+          echo 'AUTOMATION_MASTER_KEY=am9icGlsb3Qtc3BlYzAwMi10ZXN0LWtleS0wMDAwMDA=' >> .env
 
       - name: Build development toolchain and start PostgreSQL
         run: |
-          docker compose -f compose.yaml -f compose.dev.yaml build backend frontend
-          docker compose -f compose.yaml -f compose.dev.yaml up -d --wait db
+          docker compose --project-name jobpilot-ci -f compose.yaml -f compose.spec002.yaml build backend frontend
+          docker compose --project-name jobpilot-ci -f compose.yaml -f compose.spec002.yaml up -d --wait db
 
       - name: Backend format, lint and types
         run: |
-          docker compose -f compose.yaml -f compose.dev.yaml run --rm --no-deps backend uv run ruff format --check .
-          docker compose -f compose.yaml -f compose.dev.yaml run --rm --no-deps backend uv run ruff check .
-          docker compose -f compose.yaml -f compose.dev.yaml run --rm --no-deps backend uv run pyright
+          docker compose --project-name jobpilot-ci -f compose.yaml -f compose.spec002.yaml run --rm --no-deps backend uv run ruff format --check .
+          docker compose --project-name jobpilot-ci -f compose.yaml -f compose.spec002.yaml run --rm --no-deps backend uv run ruff check .
+          docker compose --project-name jobpilot-ci -f compose.yaml -f compose.spec002.yaml run --rm --no-deps backend uv run pyright
 
       - name: Backend unit and PostgreSQL integration tests
-        run: docker compose -f compose.yaml -f compose.dev.yaml run --rm --no-deps backend uv run pytest
+        run: docker compose --project-name jobpilot-ci -f compose.yaml -f compose.spec002.yaml run --rm --no-deps backend uv run pytest
 
       - name: Frontend format, lint, types and tests
         run: |
-          docker compose -f compose.yaml -f compose.dev.yaml run --rm --no-deps frontend pnpm format
-          docker compose -f compose.yaml -f compose.dev.yaml run --rm --no-deps frontend pnpm lint
-          docker compose -f compose.yaml -f compose.dev.yaml run --rm --no-deps frontend pnpm typecheck
-          docker compose -f compose.yaml -f compose.dev.yaml run --rm --no-deps frontend pnpm test
+          docker compose --project-name jobpilot-ci -f compose.yaml -f compose.spec002.yaml run --rm --no-deps frontend pnpm format
+          docker compose --project-name jobpilot-ci -f compose.yaml -f compose.spec002.yaml run --rm --no-deps frontend pnpm lint
+          docker compose --project-name jobpilot-ci -f compose.yaml -f compose.spec002.yaml run --rm --no-deps frontend pnpm typecheck
+          docker compose --project-name jobpilot-ci -f compose.yaml -f compose.spec002.yaml run --rm --no-deps frontend pnpm test
 
       - name: Verify OpenAPI and generated TypeScript drift
         run: |
-          docker compose -f compose.yaml -f compose.dev.yaml run --rm --no-deps backend uv run python -m scripts.export_openapi
-          docker compose -f compose.yaml -f compose.dev.yaml run --rm --no-deps frontend pnpm openapi:generate
+          docker compose --project-name jobpilot-ci -f compose.yaml -f compose.spec002.yaml run --rm --no-deps backend uv run python -m scripts.export_openapi
+          docker compose --project-name jobpilot-ci -f compose.yaml -f compose.spec002.yaml run --rm --no-deps frontend pnpm openapi:generate
           git diff --exit-code -- frontend/openapi.json frontend/src/api/schema.d.ts
 
       - name: Build production images
-        run: docker compose -f compose.yaml build
+        run: docker compose --project-name jobpilot-ci-production -f compose.yaml build
 
       - name: Start production stack
         run: |
-          docker compose -f compose.yaml -f compose.dev.yaml down
-          docker compose -f compose.yaml up -d --wait
+          docker compose --project-name jobpilot-ci -f compose.yaml -f compose.spec002.yaml down -v
+          docker compose --project-name jobpilot-ci-production -f compose.yaml up -d --wait
 
       - name: Playwright full-stack acceptance path
-        run: docker compose --profile test run --rm e2e
+        run: docker compose --project-name jobpilot-ci-production -f compose.yaml --profile test run --rm e2e
 
       - name: Upload Playwright artifacts
         if: failure()
@@ -68,15 +70,70 @@ jobs:
 
       - name: Show container logs
         if: failure()
-        run: docker compose logs --no-color
+        run: docker compose --project-name jobpilot-ci-production -f compose.yaml logs --no-color
 
       - name: Stop containers
         if: always()
-        run: docker compose -f compose.yaml -f compose.dev.yaml down -v --remove-orphans
+        run: |
+          docker compose --project-name jobpilot-ci -f compose.yaml -f compose.spec002.yaml down -v --remove-orphans
+          docker compose --project-name jobpilot-ci-production -f compose.yaml down -v --remove-orphans
+
+  companion-windows:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+
+      - name: Setup exact Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7e354
+        with:
+          node-version: 24.13.0
+
+      - name: Setup exact pnpm
+        shell: pwsh
+        run: |
+          corepack enable
+          corepack prepare pnpm@11.20.0 --activate
+          node --version
+          pnpm --version
+
+      - name: Companion quality and synthetic connector fixtures
+        working-directory: companion
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm format
+          pnpm lint
+          pnpm typecheck
+          pnpm test
+
+      - name: Build unsigned Windows x64 installer
+        working-directory: companion
+        run: |
+          pnpm build
+          pnpm make -- --platform win32 --arch x64
+          @(
+            Get-ChildItem -LiteralPath out/make -File -Recurse
+            Get-Item -LiteralPath out/JobPilotCompanion-win32-x64/JobPilotCompanion.exe
+            Get-Item -LiteralPath out/JobPilotCompanion-win32-x64/resources/app.asar
+          ) | ForEach-Object {
+            $hash = Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256
+            "$($hash.Hash.ToLowerInvariant())  $($_.FullName.Substring($PWD.Path.Length + 1).Replace('\', '/'))"
+          } | Set-Content -LiteralPath out/SHA256SUMS.txt -Encoding utf8
+
+      - name: Upload unsigned Companion artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: jobpilot-companion-windows-x64-unsigned
+          path: |
+            companion/out/make/**
+            companion/out/JobPilotCompanion-win32-x64/**
+            companion/out/SHA256SUMS.txt
+          if-no-files-found: error
 
   publish:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: quality
+    needs: [quality, companion-windows]
     runs-on: ubuntu-latest
     permissions:
       contents: read

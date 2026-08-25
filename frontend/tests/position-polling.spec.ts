@@ -25,6 +25,45 @@ const base = {
 }
 
 describe('PositionView polling', () => {
+  it('starts the first evaluation for a position imported by read-only sync', async () => {
+    let evaluationRequests = 0
+    server.use(
+      http.get('http://localhost/api/positions/:id', () =>
+        HttpResponse.json({ ...base, jobs: [] }),
+      ),
+      http.post('http://localhost/api/positions/:id/evaluations', () => {
+        evaluationRequests += 1
+        return HttpResponse.json(
+          {
+            job_id: '00000000-0000-4000-8000-000000000011',
+            status: 'queued',
+            poll_url: '/api/evaluations/00000000-0000-4000-8000-000000000011',
+          },
+          { status: 202 },
+        )
+      }),
+    )
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/', component: { template: '<div />' } }],
+    })
+    await router.push('/')
+    await router.isReady()
+    const wrapper = mount(PositionView, {
+      props: { id: base.id },
+      global: { plugins: [[VueQueryPlugin, { queryClient }], router] },
+    })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('岗位尚未评估')
+    const start = wrapper.findAll('button').find((button) => button.text().includes('开始评估'))
+    expect(start).toBeDefined()
+    await start?.trigger('click')
+    await flushPromises()
+    expect(evaluationRequests).toBe(1)
+  })
+
   it('stops polling after a terminal state and displays text evidence status', async () => {
     let calls = 0
     server.use(

@@ -44,6 +44,9 @@ class WorkflowState(TypedDict):
     output_tokens: int
     provider_requests: int
     retry_ms: int
+    max_input_tokens: int
+    max_output_tokens: int
+    max_provider_requests: int
 
 
 def _correction_quote(value: Any) -> str:
@@ -116,9 +119,14 @@ def _failure_with_prior_usage(error: ProviderFailure, prior_usage: Usage) -> Pro
 def build_workflow(provider: LLMProvider, settings: Settings, checkpointer: Any) -> Any:
     async def analyze(state: WorkflowState) -> dict[str, Any]:
         usage = Usage()
+        max_input_tokens = state.get("max_input_tokens", settings.llm_max_input_tokens)
+        max_output_tokens = state.get("max_output_tokens", settings.llm_max_output_tokens)
+        max_provider_requests = state.get(
+            "max_provider_requests", settings.llm_max_provider_requests
+        )
         validation_feedback: str | None = None
         for evidence_attempt in range(MAX_EVIDENCE_REPAIRS + 1):
-            remaining_requests = settings.llm_max_provider_requests - usage.requests
+            remaining_requests = max_provider_requests - usage.requests
             if remaining_requests <= 0:
                 raise ProviderFailure(
                     "request_budget_exceeded",
@@ -137,12 +145,8 @@ def build_workflow(provider: LLMProvider, settings: Settings, checkpointer: Any)
                     schema=JobAnalysisOutput,
                     system_prompt=ANALYSIS_SYSTEM_PROMPT,
                     payload=payload,
-                    remaining_input_tokens=max(
-                        0, settings.llm_max_input_tokens - usage.input_tokens
-                    ),
-                    remaining_output_tokens=max(
-                        0, settings.llm_max_output_tokens - usage.output_tokens
-                    ),
+                    remaining_input_tokens=max(0, max_input_tokens - usage.input_tokens),
+                    remaining_output_tokens=max(0, max_output_tokens - usage.output_tokens),
                     remaining_requests=remaining_requests,
                 )
             except ProviderFailure as error:
@@ -159,7 +163,7 @@ def build_workflow(provider: LLMProvider, settings: Settings, checkpointer: Any)
             except EvidenceValidationError as error:
                 if (
                     evidence_attempt >= MAX_EVIDENCE_REPAIRS
-                    or usage.requests >= settings.llm_max_provider_requests
+                    or usage.requests >= max_provider_requests
                 ):
                     raise ProviderFailure(
                         "evidence_validation_failed",
@@ -196,9 +200,25 @@ def build_workflow(provider: LLMProvider, settings: Settings, checkpointer: Any)
         }
 
     async def interview(state: WorkflowState) -> dict[str, Any]:
-        remaining_input = settings.llm_max_input_tokens - state.get("input_tokens", 0)
-        remaining_output = settings.llm_max_output_tokens - state.get("output_tokens", 0)
-        remaining_requests = settings.llm_max_provider_requests - state.get("provider_requests", 0)
+        max_input_tokens = state.get("max_input_tokens", settings.llm_max_input_tokens)
+        max_output_tokens = state.get("max_output_tokens", settings.llm_max_output_tokens)
+        max_provider_requests = state.get(
+            "max_provider_requests", settings.llm_max_provider_requests
+        )
+        remaining_input = max_input_tokens - state.get("input_tokens", 0)
+        remaining_output = max_output_tokens - state.get("output_tokens", 0)
+        remaining_requests = max_provider_requests - state.get("provider_requests", 0)
+        if remaining_requests <= 0:
+            raise ProviderFailure(
+                "request_budget_exceeded",
+                "模型请求次数超过预算",
+                usage=Usage(
+                    input_tokens=state.get("input_tokens", 0),
+                    output_tokens=state.get("output_tokens", 0),
+                    requests=state.get("provider_requests", 0),
+                    retry_ms=state.get("retry_ms", 0),
+                ),
+            )
         try:
             result = await provider.generate(
                 schema=InterviewPreparationOutput,

@@ -16,8 +16,13 @@ os.environ.setdefault(
     "CHECKPOINT_DATABASE_URL",
     "postgresql://jobpilot:jobpilot_local_only@127.0.0.1:5432/jobpilot?sslmode=disable",
 )
-os.environ.setdefault("LLM_PROVIDER", "fake")
+os.environ["LLM_PROVIDER"] = "fake"
+os.environ["LLM_API_KEY"] = ""
+os.environ["LLM_BASE_URL"] = "https://provider.invalid"
 os.environ.setdefault("JOB_POLL_INTERVAL_SECONDS", "0.05")
+os.environ.setdefault(
+    "AUTOMATION_MASTER_KEY", "am9icGlsb3Qtc3BlYzAwMi10ZXN0LWtleS0wMDAwMDA="
+)
 
 if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
@@ -39,11 +44,21 @@ async def running_app() -> AsyncIterator[None]:
 
 @pytest.fixture
 async def clean_business_data() -> AsyncIterator[None]:
+    if os.environ.get("JOBPILOT_TEST_DATABASE_SCOPE") != "isolated_compose_project":
+        raise RuntimeError(
+            "refusing_to_truncate_nonisolated_database: run tests through "
+            "scripts/test-spec002.ps1 or compose.spec002.yaml"
+        )
     async with SessionFactory() as session:
         await session.execute(
             text(
-                "TRUNCATE TABLE position_corrections, evaluation_results, evaluation_jobs, "
-                "positions, user_profiles CASCADE"
+                "TRUNCATE TABLE companion_events, connector_status, companion_credentials, "
+                "pairing_codes, notifications, calendar_events, approval_items, "
+                "automation_actions, automation_llm_usages, conversation_messages, "
+                "conversations, job_versions, "
+                "platform_positions, automation_runs, message_templates, search_tasks, "
+                "automation_settings, position_corrections, evaluation_results, "
+                "evaluation_jobs, positions, user_profiles CASCADE"
             )
         )
         await session.commit()

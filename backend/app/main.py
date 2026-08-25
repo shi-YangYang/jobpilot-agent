@@ -9,6 +9,9 @@ from fastapi import APIRouter, FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 
+from app.automation.router import companion_router
+from app.automation.router import router as automation_router
+from app.automation.service import recover_expired_actions
 from app.core.config import get_settings
 from app.core.database import database_ready, engine
 from app.core.errors import AppError, ErrorResponse, FieldError, app_error_handler
@@ -30,6 +33,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     worker = EvaluationWorker(settings, provider)
     app.state.worker = worker
     await worker.start()
+    if settings.automation_available:
+        from app.core.database import SessionFactory
+
+        async with SessionFactory() as session:
+            await recover_expired_actions(session, settings)
     try:
         yield
     finally:
@@ -39,8 +47,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
 
 app = FastAPI(
     title="JobPilot-Agent API",
-    version="0.1.0",
-    description="本地单用户岗位评估 API",
+    version="0.2.0",
+    description="本地单用户岗位评估与受控求职自动化 API",
     lifespan=lifespan,
 )
 
@@ -85,7 +93,7 @@ api = APIRouter(prefix="/api")
 
 @api.get("/health/live", response_model=HealthRead, tags=["health"])
 async def live() -> HealthRead:
-    return HealthRead(status="ok")
+    return HealthRead(status="ok", automation_available=settings.automation_available)
 
 
 @api.get(
@@ -98,8 +106,23 @@ async def ready(request: Request) -> HealthRead | JSONResponse:
     worker = getattr(request.app.state, "worker", None)
     is_ready = await database_ready() and isinstance(worker, EvaluationWorker) and worker.ready
     if not is_ready:
-        return JSONResponse(status_code=503, content={"status": "not_ready"})
-    return HealthRead(status="ok")
+        return JSONResponse(
+            status_code=503,
+            content={
+                "status": "not_ready",
+                "automation_available": settings.automation_available,
+                "automation_reason": (
+                    None if settings.automation_available else "automation_master_key_missing"
+                ),
+            },
+        )
+    return HealthRead(
+        status="ok",
+        automation_available=settings.automation_available,
+        automation_reason=None
+        if settings.automation_available
+        else "automation_master_key_missing",
+    )
 
 
 @api.get("/config/provider", response_model=ProviderConfigRead, tags=["config"])
@@ -116,4 +139,6 @@ async def provider_config() -> ProviderConfigRead:
 api.include_router(profile_router)
 api.include_router(evaluation_router)
 api.include_router(position_router)
+api.include_router(automation_router)
+api.include_router(companion_router)
 app.include_router(api)

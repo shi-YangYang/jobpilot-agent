@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import json
 import re
+from decimal import Decimal
 from typing import Any, cast
 
 from pydantic import BaseModel
 
+from app.automation.schemas import ClaimReference, InboundIntent, InterviewCandidate
 from app.providers.base import ProviderFailure, ProviderResult, SchemaT, Usage
 from app.schemas import (
     EvidenceItem,
@@ -49,7 +51,9 @@ class FakeProvider:
         remaining_output_tokens: int,
         remaining_requests: int,
     ) -> ProviderResult[SchemaT]:
-        del system_prompt, remaining_input_tokens, remaining_output_tokens, remaining_requests
+        del system_prompt
+        if remaining_requests <= 0:
+            raise ProviderFailure("request_budget_exceeded", "模型请求次数超过预算")
         jd_text = str(payload.get("jd_text", ""))
         if "[FAKE_FAIL_ONCE]" in jd_text and jd_text not in self._failed_once:
             self._failed_once.add(jd_text)
@@ -63,6 +67,10 @@ class FakeProvider:
             value: BaseModel = self._analyze(payload)
         elif schema is InterviewPreparationOutput:
             value = self._interview(payload)
+        elif schema is InboundIntent:
+            value = self._inbound_intent(payload)
+        elif schema is InterviewCandidate:
+            value = self._interview_candidate(payload)
         else:
             raise TypeError(f"FakeProvider 不支持 Schema: {schema.__name__}")
         serialized = json.dumps(payload, ensure_ascii=False)
@@ -73,7 +81,89 @@ class FakeProvider:
             requests=1,
             request_id="fake-request",
         )
+        if usage.input_tokens > remaining_input_tokens:
+            raise ProviderFailure(
+                "input_budget_exceeded", "模型输入 Token 超过预算", usage=Usage(requests=1)
+            )
+        if usage.output_tokens > remaining_output_tokens:
+            raise ProviderFailure(
+                "output_budget_exceeded", "模型输出 Token 超过预算", usage=Usage(requests=1)
+            )
         return ProviderResult(value=cast(SchemaT, value), usage=usage)
+
+    def _inbound_intent(self, payload: dict[str, Any]) -> InboundIntent:
+        body = str(payload.get("body", ""))
+        lowered = body.casefold()
+        sensitive: list[str] = []
+        for category, signals in {
+            "salary": ("薪资", "工资", "package"),
+            "personal_information": ("微信", "手机号", "电话", "住址", "身份证"),
+            "attachment": ("简历", "作品集", "附件"),
+            "offer": ("offer", "录用"),
+            "rejection": ("拒绝", "不合适"),
+            "onboarding": ("入职",),
+            "departure_reason": ("离职原因",),
+            "non_compete": ("竞业",),
+            "scam": ("转账", "押金", "培训费"),
+        }.items():
+            if any(signal in lowered for signal in signals):
+                sensitive.append(category)
+        if any(signal in lowered for signal in ("面试", "改期", "取消面试")):
+            intent = "interview"
+        elif any(signal in lowered for signal in ("地点", "城市", "location")):
+            intent = "location"
+        elif "薪资" in lowered or "工资" in lowered:
+            intent = "salary"
+        elif any(signal in lowered for signal in ("技术栈", "技能")):
+            intent = "tech_stack"
+        elif any(signal in lowered for signal in ("完整 jd", "职位描述", "岗位描述")):
+            intent = "request_jd"
+        elif any(signal in lowered for signal in ("流程", "几轮")):
+            intent = "recruiting_process"
+        elif any(signal in lowered for signal in ("收到", "好的", "谢谢")):
+            intent = "received"
+        elif any(signal in lowered for signal in ("你好", "您好")):
+            intent = "greeting"
+        elif "简历" in lowered or "作品集" in lowered:
+            intent = "attachment"
+        else:
+            return InboundIntent(intent="unknown", confidence=Decimal("0.2"))
+        proposed_reply: str | None = None
+        claims: list[ClaimReference] = []
+        if intent == "location" and not sensitive:
+            profile = cast(dict[str, Any], payload.get("profile", {}))
+            preferences = cast(dict[str, Any], profile.get("preferences", {}))
+            locations = cast(dict[str, Any], preferences.get("locations", {}))
+            values = locations.get("value")
+            if isinstance(values, list) and values and isinstance(values[0], str):
+                proposed_reply = f"我的地点偏好是{values[0]}。"
+                claims = [
+                    ClaimReference(
+                        text=values[0],
+                        source_path="preferences.locations.value",
+                    )
+                ]
+        return InboundIntent(
+            intent=cast(Any, intent),
+            confidence=Decimal("0.55") if "大概" in body else Decimal("0.96"),
+            sensitive_categories=sensitive,
+            proposed_reply=proposed_reply,
+            claims=claims,
+        )
+
+    def _interview_candidate(self, payload: dict[str, Any]) -> InterviewCandidate:
+        body = str(payload.get("body", ""))
+        action = "cancel" if "取消" in body else "change" if "改期" in body else "create"
+        candidates = re.findall(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})", body)
+        link = re.search(r"https://[^\s]+", body)
+        return InterviewCandidate(
+            raw_time_expression=body[:500],
+            utc_candidates=candidates,
+            timezone="Asia/Shanghai" if candidates else None,
+            timezone_certain=bool(candidates),
+            meeting_link=link.group(0) if link else None,
+            action=cast(Any, action),
+        )
 
     def _analyze(self, payload: dict[str, Any]) -> JobAnalysisOutput:
         jd = str(payload["jd_text"])

@@ -1,0 +1,1 @@
+"""Controlled recruiting automation domain."""

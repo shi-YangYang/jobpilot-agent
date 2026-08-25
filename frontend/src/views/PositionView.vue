@@ -205,6 +205,19 @@ async function remove() {
       </div>
     </header>
 
+    <div v-if="!latestJob" class="card">
+      <h2>岗位尚未评估</h2>
+      <p class="subtle">该岗位由只读同步导入。完成证据化评估后，系统才会判断是否允许联系。</p>
+      <div class="actions" style="margin-top: 16px">
+        <el-button
+          type="primary"
+          :loading="reevaluateMutation.isPending.value"
+          @click="reevaluateMutation.mutate()"
+          >开始评估</el-button
+        >
+      </div>
+    </div>
+
     <div v-if="latestJob?.status === 'queued' || latestJob?.status === 'running'" class="card">
       <h2>{{ statusLabel[latestJob.status] }}</h2>
       <el-progress

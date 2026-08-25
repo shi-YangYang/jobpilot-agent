@@ -301,3 +301,5 @@ class ProviderConfigRead(APIModel):
 
 class HealthRead(APIModel):
     status: Literal["ok", "not_ready"]
+    automation_available: bool | None = None
+    automation_reason: str | None = None

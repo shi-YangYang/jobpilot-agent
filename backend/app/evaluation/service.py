@@ -23,7 +23,7 @@ from app.schemas import (
 )
 
 
-def validate_jd(jd_text: str, settings: Settings) -> None:
+def validate_jd_length(jd_text: str, settings: Settings) -> None:
     if len(jd_text) < settings.min_jd_characters:
         raise AppError(422, "jd_too_short", "JD 内容过短，请粘贴包含职责和要求的完整职位描述。")
     if len(jd_text) > settings.max_jd_characters:
@@ -32,6 +32,10 @@ def validate_jd(jd_text: str, settings: Settings) -> None:
             "jd_too_long",
             f"JD 最多允许 {settings.max_jd_characters} 个字符，请在保留完整要求后缩短内容。",
         )
+
+
+def validate_jd(jd_text: str, settings: Settings) -> None:
+    validate_jd_length(jd_text, settings)
     signals = re.findall(
         r"岗位|职位|职责|要求|技能|经验|负责|任职|role|responsibilit|requirement|experience",
         jd_text,

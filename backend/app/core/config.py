@@ -31,6 +31,12 @@ class Settings(BaseSettings):
     min_jd_characters: int = Field(default=40, ge=20, le=1_000)
     prompt_version: str = "job-analysis-v0.1"
     scoring_version: str = "match-v0.1"
+    automation_master_key: str = ""
+    companion_token_ttl_seconds: int = Field(default=900, ge=60, le=3600)
+    companion_refresh_ttl_days: int = Field(default=30, ge=1, le=90)
+    automation_max_evaluations: int = Field(default=50, ge=1, le=50)
+    automation_max_contacts: int = Field(default=20, ge=1, le=20)
+    boss_connector_compatible: bool = True
 
     @field_validator("llm_provider")
     @classmethod
@@ -39,6 +45,10 @@ class Settings(BaseSettings):
         if normalized not in {"fake", "openai-compatible"}:
             raise ValueError("LLM_PROVIDER 必须为 fake 或 openai-compatible")
         return normalized
+
+    @property
+    def automation_available(self) -> bool:
+        return bool(self.automation_master_key)
 
 
 @lru_cache

@@ -4,6 +4,710 @@
  */
 
 export interface paths {
+  '/api/automation/actions': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List Actions */
+    get: operations['list_actions_api_automation_actions_get']
+    put?: never
+    /** Post Action */
+    post: operations['post_action_api_automation_actions_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/automation/approvals': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List Approvals */
+    get: operations['list_approvals_api_automation_approvals_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/automation/approvals/{approval_id}/decision': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Post Approval Decision */
+    post: operations['post_approval_decision_api_automation_approvals__approval_id__decision_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/automation/calendar': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List Calendar */
+    get: operations['list_calendar_api_automation_calendar_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/automation/calendar/agenda': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List Calendar Agenda */
+    get: operations['list_calendar_agenda_api_automation_calendar_agenda_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/automation/calendar/{event_id}/cancel': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Cancel Calendar Event */
+    post: operations['cancel_calendar_event_api_automation_calendar__event_id__cancel_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/automation/calendar/{event_id}/confirm': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Confirm Calendar Event */
+    post: operations['confirm_calendar_event_api_automation_calendar__event_id__confirm_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/automation/connector-status': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Get Connector Status */
+    get: operations['get_connector_status_api_automation_connector_status_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/automation/conversations': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List Conversations */
+    get: operations['list_conversations_api_automation_conversations_get']
+    put?: never
+    post?: never
+    /** Remove All Messages */
+    delete: operations['remove_all_messages_api_automation_conversations_delete']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/automation/conversations/position/{position_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /** Remove Position Messages */
+    delete: operations['remove_position_messages_api_automation_conversations_position__position_id__delete']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/automation/conversations/{conversation_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Get Conversation */
+    get: operations['get_conversation_api_automation_conversations__conversation_id__get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/automation/conversations/{conversation_id}/attachment-approval': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Request Attachment Approval */
+    post: operations['request_attachment_approval_api_automation_conversations__conversation_id__attachment_approval_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/automation/conversations/{conversation_id}/messages/{message_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /** Remove Message */
+    delete: operations['remove_message_api_automation_conversations__conversation_id__messages__message_id__delete']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/automation/emergency-stop': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Post Emergency Stop */
+    post: operations['post_emergency_stop_api_automation_emergency_stop_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/automation/notifications': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List Notifications */
+    get: operations['list_notifications_api_automation_notifications_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/automation/notifications/{notification_id}/processed': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Process Notification */
+    post: operations['process_notification_api_automation_notifications__notification_id__processed_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/automation/notifications/{notification_id}/read': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Read Notification */
+    post: operations['read_notification_api_automation_notifications__notification_id__read_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/automation/pipeline': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Get Pipeline */
+    get: operations['get_pipeline_api_automation_pipeline_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/automation/pipeline/{position_id}/timeline': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Get Timeline */
+    get: operations['get_timeline_api_automation_pipeline__position_id__timeline_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/automation/runs': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List Runs */
+    get: operations['list_runs_api_automation_runs_get']
+    put?: never
+    /** Post Run */
+    post: operations['post_run_api_automation_runs_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/automation/runs/followups': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Post Due Followups */
+    post: operations['post_due_followups_api_automation_runs_followups_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/automation/runs/{run_id}/pause': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Pause Run */
+    post: operations['pause_run_api_automation_runs__run_id__pause_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/automation/search-tasks': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List Search Tasks */
+    get: operations['list_search_tasks_api_automation_search_tasks_get']
+    put?: never
+    /** Post Search Task */
+    post: operations['post_search_task_api_automation_search_tasks_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/automation/search-tasks/{task_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /** Put Search Task */
+    put: operations['put_search_task_api_automation_search_tasks__task_id__put']
+    post?: never
+    /** Remove Search Task */
+    delete: operations['remove_search_task_api_automation_search_tasks__task_id__delete']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/automation/settings': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Get Automation Settings */
+    get: operations['get_automation_settings_api_automation_settings_get']
+    /** Put Automation Settings */
+    put: operations['put_automation_settings_api_automation_settings_put']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/automation/settings/connector': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Post Connector Enabled */
+    post: operations['post_connector_enabled_api_automation_settings_connector_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/automation/settings/readiness': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Get Automation Readiness */
+    get: operations['get_automation_readiness_api_automation_settings_readiness_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/automation/stats': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Get Stats */
+    get: operations['get_stats_api_automation_stats_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/automation/templates': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List Templates */
+    get: operations['list_templates_api_automation_templates_get']
+    put?: never
+    /** Post Template */
+    post: operations['post_template_api_automation_templates_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/automation/templates/{template_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /** Put Template */
+    put: operations['put_template_api_automation_templates__template_id__put']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/companion/commands/claim': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Claim Command */
+    post: operations['claim_command_api_companion_commands_claim_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/companion/commands/{action_id}/claim': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Claim Exact Smoke Command */
+    post: operations['claim_exact_smoke_command_api_companion_commands__action_id__claim_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/companion/commands/{action_id}/result': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Post Command Result */
+    post: operations['post_command_result_api_companion_commands__action_id__result_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/companion/events': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Post Companion Event */
+    post: operations['post_companion_event_api_companion_events_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/companion/heartbeat': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Post Heartbeat */
+    post: operations['post_heartbeat_api_companion_heartbeat_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/companion/notifications': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Poll Notifications */
+    get: operations['poll_notifications_api_companion_notifications_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/companion/notifications/{notification_id}/displayed': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Mark Notification Displayed */
+    post: operations['mark_notification_displayed_api_companion_notifications__notification_id__displayed_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/companion/pairing': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Post Pairing */
+    post: operations['post_pairing_api_companion_pairing_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/companion/pairing/code': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Post Pairing Code */
+    post: operations['post_pairing_code_api_companion_pairing_code_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/companion/pairing/refresh': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Post Refresh */
+    post: operations['post_refresh_api_companion_pairing_refresh_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/companion/readiness': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Get Companion Readiness */
+    get: operations['get_companion_readiness_api_companion_readiness_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/config/provider': {
     parameters: {
       query?: never
@@ -214,6 +918,582 @@ export interface paths {
 export type webhooks = Record<string, never>
 export interface components {
   schemas: {
+    /** ActionClaim */
+    ActionClaim: {
+      /** Device Id */
+      device_id: string
+    }
+    /** ActionRead */
+    ActionRead: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string
+      /** Evaluation Job Id */
+      evaluation_job_id: string | null
+      /** Finished At */
+      finished_at: string | null
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string
+      /** Idempotency Key */
+      idempotency_key: string
+      /** Kind */
+      kind: string
+      /** Payload */
+      payload?: {
+        [key: string]: unknown
+      } | null
+      /** Policy Snapshot */
+      policy_snapshot: {
+        [key: string]: unknown
+      }
+      /** Position Id */
+      position_id: string | null
+      /** Result Code */
+      result_code: string | null
+      /** Run Id */
+      run_id: string | null
+      /** Safe Error */
+      safe_error: string | null
+      /** Started At */
+      started_at: string | null
+      /** Status */
+      status: string
+      /** Template Id */
+      template_id: string | null
+      /** Trigger Source */
+      trigger_source: string
+    }
+    /** ActionRequest */
+    ActionRequest: {
+      attachment?: components['schemas']['AttachmentPayload'] | null
+      /** Evaluation Job Id */
+      evaluation_job_id?: string | null
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind:
+        | 'open_search'
+        | 'scan_results'
+        | 'send_outreach'
+        | 'send_reply'
+        | 'send_follow_up'
+        | 'send_attachment'
+        | 'confirm_interview'
+        | 'change_interview'
+        | 'cancel_interview'
+        | 'reject'
+        | 'offer'
+        | 'onboarding'
+      /** Logical Period */
+      logical_period: string
+      outreach?: components['schemas']['PersonalizedOutreach'] | null
+      /** Position Id */
+      position_id?: string | null
+      /** Run Id */
+      run_id?: string | null
+      /** Target Company Name */
+      target_company_name?: string | null
+      /** Target External Id */
+      target_external_id: string
+      /** Target Position Title */
+      target_position_title?: string | null
+      /** Template Id */
+      template_id?: string | null
+      /** Trigger Source */
+      trigger_source: string
+      /**
+       * User Confirmed Profile Bypass
+       * @default false
+       */
+      user_confirmed_profile_bypass: boolean
+    }
+    /** ActionResult */
+    ActionResult: {
+      /** Result Code */
+      result_code: string
+      /** Safe Error */
+      safe_error?: string | null
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: 'succeeded' | 'failed' | 'unknown'
+    }
+    /** ApprovalDecision */
+    ApprovalDecision: {
+      /**
+       * Decision
+       * @enum {string}
+       */
+      decision: 'approved' | 'rejected'
+    }
+    /** ApprovalRead */
+    ApprovalRead: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string
+      /** Decision At */
+      decision_at: string | null
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string
+      /** Kind */
+      kind: string
+      /** Position Id */
+      position_id: string | null
+      /** Related Action Id */
+      related_action_id: string | null
+      /** Source */
+      source: string
+      /** Status */
+      status: string
+      /** Summary */
+      summary: string | null
+    }
+    /** AttachmentApprovalRequest */
+    AttachmentApprovalRequest: {
+      /** File Path */
+      file_path: string
+      /** File Version */
+      file_version: string
+      /** Recipient Reference */
+      recipient_reference: string
+    }
+    /** AttachmentPayload */
+    AttachmentPayload: {
+      /** File Path */
+      file_path: string
+      /** File Version */
+      file_version: string
+      /** Recipient Reference */
+      recipient_reference: string
+    }
+    /** AutomationReadiness */
+    AutomationReadiness: {
+      /** Configured */
+      configured: boolean
+      /** Missing */
+      missing: string[]
+    }
+    /** AutomationRunCreate */
+    AutomationRunCreate: {
+      /**
+       * Kind
+       * @default immediate
+       * @enum {string}
+       */
+      kind: 'immediate' | 'scheduled'
+      /**
+       * Search Task Id
+       * Format: uuid
+       */
+      search_task_id: string
+    }
+    /** AutomationRunRead */
+    AutomationRunRead: {
+      /** Budget Snapshot */
+      budget_snapshot: {
+        [key: string]: unknown
+      }
+      /** Counts */
+      counts: {
+        [key: string]: unknown
+      }
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string
+      /** Date Bucket */
+      date_bucket: string
+      /** Finished At */
+      finished_at: string | null
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string
+      /** Kind */
+      kind: string
+      /** Search Task Id */
+      search_task_id: string | null
+      /** Started At */
+      started_at: string | null
+      /** Status */
+      status: string
+      /** Stop Reason */
+      stop_reason: string | null
+    }
+    /** AutomationSettingsRead */
+    AutomationSettingsRead: {
+      /** Automation Available */
+      automation_available: boolean
+      /** Configured */
+      configured: boolean
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string
+      /**
+       * Daily Contact Limit
+       * @default 20
+       */
+      daily_contact_limit: number
+      /**
+       * Daily Cost Limit Usd
+       * @default 10
+       */
+      daily_cost_limit_usd: string
+      /**
+       * Daily Evaluation Limit
+       * @default 50
+       */
+      daily_evaluation_limit: number
+      /**
+       * Daily Provider Request Limit
+       * @default 200
+       */
+      daily_provider_request_limit: number
+      /**
+       * Daily Token Limit
+       * @default 1000000
+       */
+      daily_token_limit: number
+      /** Emergency Stopped */
+      emergency_stopped: boolean
+      /** Enabled */
+      enabled: boolean
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string
+      /**
+       * Minimum Coverage
+       * @default 0.60
+       */
+      minimum_coverage: string
+      /**
+       * Minimum Score
+       * @default 75
+       */
+      minimum_score: string
+      /** Policy Version */
+      policy_version: number
+      /** Risk Ack At */
+      risk_ack_at: string | null
+      /** Risk Ack Version */
+      risk_ack_version: string | null
+      /**
+       * Risk Acknowledged
+       * @default false
+       */
+      risk_acknowledged: boolean
+      /**
+       * Run Action Limit
+       * @default 20
+       */
+      run_action_limit: number
+      /**
+       * Run Duration Seconds
+       * @default 1800
+       */
+      run_duration_seconds: number
+      /**
+       * Run Job Limit
+       * @default 50
+       */
+      run_job_limit: number
+      /**
+       * Run Page Limit
+       * @default 5
+       */
+      run_page_limit: number
+      /**
+       * Timezone
+       * @default Asia/Shanghai
+       */
+      timezone: string
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string
+      /** Window End */
+      window_end?: string | null
+      /** Window Start */
+      window_start?: string | null
+    }
+    /** AutomationSettingsWrite */
+    AutomationSettingsWrite: {
+      /**
+       * Daily Contact Limit
+       * @default 20
+       */
+      daily_contact_limit: number
+      /**
+       * Daily Cost Limit Usd
+       * @default 10
+       */
+      daily_cost_limit_usd: number | string
+      /**
+       * Daily Evaluation Limit
+       * @default 50
+       */
+      daily_evaluation_limit: number
+      /**
+       * Daily Provider Request Limit
+       * @default 200
+       */
+      daily_provider_request_limit: number
+      /**
+       * Daily Token Limit
+       * @default 1000000
+       */
+      daily_token_limit: number
+      /**
+       * Minimum Coverage
+       * @default 0.60
+       */
+      minimum_coverage: number | string
+      /**
+       * Minimum Score
+       * @default 75
+       */
+      minimum_score: number | string
+      /**
+       * Risk Acknowledged
+       * @default false
+       */
+      risk_acknowledged: boolean
+      /**
+       * Run Action Limit
+       * @default 20
+       */
+      run_action_limit: number
+      /**
+       * Run Duration Seconds
+       * @default 1800
+       */
+      run_duration_seconds: number
+      /**
+       * Run Job Limit
+       * @default 50
+       */
+      run_job_limit: number
+      /**
+       * Run Page Limit
+       * @default 5
+       */
+      run_page_limit: number
+      /**
+       * Timezone
+       * @default Asia/Shanghai
+       */
+      timezone: string
+      /** Window End */
+      window_end?: string | null
+      /** Window Start */
+      window_start?: string | null
+    }
+    /** CalendarAgendaItem */
+    CalendarAgendaItem: {
+      /**
+       * Conflict
+       * @default false
+       */
+      conflict: boolean
+      /** Details */
+      details: {
+        [key: string]: unknown
+      } | null
+      /** End At */
+      end_at: string | null
+      /** Id */
+      id: string
+      /** Kind */
+      kind: string
+      /** Position Id */
+      position_id: string | null
+      /**
+       * Source
+       * @enum {string}
+       */
+      source: 'calendar' | 'follow_up' | 'user_task'
+      /** Start At */
+      start_at: string | null
+      /** Status */
+      status: string
+      /** Timezone */
+      timezone: string
+    }
+    /** CalendarEventRead */
+    CalendarEventRead: {
+      /**
+       * Conflict
+       * @default false
+       */
+      conflict: boolean
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string
+      /** Details */
+      details: {
+        [key: string]: unknown
+      } | null
+      /** End At */
+      end_at: string | null
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string
+      /** Kind */
+      kind: string
+      /** Position Id */
+      position_id: string | null
+      /** Start At */
+      start_at: string | null
+      /** Status */
+      status: string
+      /** Supersedes Id */
+      supersedes_id: string | null
+      /** Timezone */
+      timezone: string
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string
+    }
+    /** ClaimReference */
+    ClaimReference: {
+      /** Source Path */
+      source_path: string
+      /** Text */
+      text: string
+    }
+    /** CompanionEventWrite */
+    CompanionEventWrite: {
+      /** Event Id */
+      event_id: string
+      /**
+       * Event Type
+       * @enum {string}
+       */
+      event_type:
+        | 'readonly_job_synced'
+        | 'readonly_message_synced'
+        | 'job_discovered'
+        | 'message_synced'
+        | 'intent_classified'
+        | 'interview_detected'
+        | 'connector_paused'
+        | 'session_cleared'
+      /** Payload */
+      payload?: {
+        [key: string]: unknown
+      }
+    }
+    /** CompanionTokenRead */
+    CompanionTokenRead: {
+      /** Access Token */
+      access_token: string
+      /** Expires In */
+      expires_in: number
+      /** Refresh Token */
+      refresh_token?: string | null
+      /**
+       * Token Type
+       * @default bearer
+       * @constant
+       */
+      token_type: 'bearer'
+    }
+    /** ConnectorEnable */
+    ConnectorEnable: {
+      /** Enabled */
+      enabled: boolean
+    }
+    /** ConversationMessageRead */
+    ConversationMessageRead: {
+      /** Body */
+      body: string | null
+      /**
+       * Conversation Id
+       * Format: uuid
+       */
+      conversation_id: string
+      /** Decryptable */
+      decryptable: boolean
+      /** Direction */
+      direction: string
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string
+      /** Intent */
+      intent: string | null
+      /**
+       * Platform Time
+       * Format: date-time
+       */
+      platform_time: string
+      /** Sender */
+      sender: string
+      /** Status */
+      status: string
+      /**
+       * Synced At
+       * Format: date-time
+       */
+      synced_at: string
+    }
+    /** ConversationRead */
+    ConversationRead: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string
+      /** Follow Up Sent At */
+      follow_up_sent_at: string | null
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string
+      /** Messages */
+      messages?: components['schemas']['ConversationMessageRead'][]
+      /** Platform */
+      platform: string
+      /**
+       * Position Id
+       * Format: uuid
+       */
+      position_id: string
+      /** Status */
+      status: string
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string
+    }
     /** CorrectionCreate */
     CorrectionCreate: {
       /** Corrected Value */
@@ -273,6 +1553,14 @@ export interface components {
       score: string
       /** Weight */
       weight: number
+    }
+    /** EmergencyStop */
+    EmergencyStop: {
+      /**
+       * Stopped
+       * @default true
+       */
+      stopped: boolean
     }
     /** EvaluationAccepted */
     EvaluationAccepted: {
@@ -473,11 +1761,36 @@ export interface components {
     }
     /** HealthRead */
     HealthRead: {
+      /** Automation Available */
+      automation_available?: boolean | null
+      /** Automation Reason */
+      automation_reason?: string | null
       /**
        * Status
        * @enum {string}
        */
       status: 'ok' | 'not_ready'
+    }
+    /** Heartbeat */
+    Heartbeat: {
+      /** Compatibility Reason */
+      compatibility_reason?: string | null
+      /**
+       * Connector State
+       * @enum {string}
+       */
+      connector_state:
+        | 'disabled'
+        | 'ready'
+        | 'paused'
+        | 'login_required'
+        | 'challenge'
+        | 'incompatible'
+        | 'stopped'
+      /** Connector Version */
+      connector_version: string
+      /** Device Id */
+      device_id: string
     }
     /** InterviewQuestion */
     InterviewQuestion: {
@@ -495,6 +1808,125 @@ export interface components {
       /** Requirement */
       requirement: string
     }
+    /** MessageTemplateRead */
+    MessageTemplateRead: {
+      /**
+       * Approved
+       * @default false
+       */
+      approved: boolean
+      /** Approved At */
+      approved_at: string | null
+      /** Body */
+      body: string
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string
+      /**
+       * Enabled
+       * @default false
+       */
+      enabled: boolean
+      /** Forbidden Terms */
+      forbidden_terms?: string[]
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: 'outreach' | 'follow_up' | 'low_risk_reply'
+      /** Name */
+      name: string
+      /** Tone */
+      tone: string
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string
+      /** Version */
+      version: number
+    }
+    /** MessageTemplateWrite */
+    MessageTemplateWrite: {
+      /**
+       * Approved
+       * @default false
+       */
+      approved: boolean
+      /** Body */
+      body: string
+      /**
+       * Enabled
+       * @default false
+       */
+      enabled: boolean
+      /** Forbidden Terms */
+      forbidden_terms?: string[]
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: 'outreach' | 'follow_up' | 'low_risk_reply'
+      /** Name */
+      name: string
+      /** Tone */
+      tone: string
+    }
+    /** NotificationRead */
+    NotificationRead: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string
+      /** Displayed At */
+      displayed_at: string | null
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string
+      /** Position Id */
+      position_id: string | null
+      /** Processed At */
+      processed_at: string | null
+      /** Read At */
+      read_at: string | null
+      /** Safe Summary */
+      safe_summary: string
+      /** Target Url */
+      target_url: string | null
+      /** Type */
+      type: string
+    }
+    /** PairingCodeRead */
+    PairingCodeRead: {
+      /** Code */
+      code: string
+      /**
+       * Expires At
+       * Format: date-time
+       */
+      expires_at: string
+    }
+    /** PairingRequest */
+    PairingRequest: {
+      /** Code */
+      code: string
+      /** Device Id */
+      device_id: string
+      /** Device Label */
+      device_label: string
+      /** Device Nonce */
+      device_nonce: string
+    }
     /** ParsedJob */
     ParsedJob: {
       company: components['schemas']['ExtractedField']
@@ -507,6 +1939,38 @@ export interface components {
       risk_signals: components['schemas']['ExtractedField']
       salary: components['schemas']['ExtractedField']
       title: components['schemas']['ExtractedField']
+    }
+    /** PersonalizedOutreach */
+    PersonalizedOutreach: {
+      /** Claims */
+      claims?: components['schemas']['ClaimReference'][]
+      /** Forbidden Flags */
+      forbidden_flags?: string[]
+      /** Message */
+      message: string
+    }
+    /** PipelineItem */
+    PipelineItem: {
+      /** Application Status */
+      application_status: string
+      /** Company */
+      company: string | null
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string
+      /** Latest Score */
+      latest_score: string | null
+      /** Recommendation */
+      recommendation: string | null
+      /** Title */
+      title: string | null
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string
     }
     /** PositionDetail */
     PositionDetail: {
@@ -778,11 +2242,140 @@ export interface components {
       /** Using Fake */
       using_fake: boolean
     }
+    /** SearchTaskRead */
+    SearchTaskRead: {
+      /** City */
+      city?: string | null
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string
+      /** Education */
+      education?: string | null
+      /**
+       * Enabled
+       * @default false
+       */
+      enabled: boolean
+      /** Excluded Companies */
+      excluded_companies?: string[]
+      /** Experience */
+      experience?: string | null
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string
+      /** Keywords */
+      keywords?: string[]
+      /** Last Run At */
+      last_run_at: string | null
+      /** Name */
+      name: string
+      /** Salary Max */
+      salary_max?: number | null
+      /** Salary Min */
+      salary_min?: number | null
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string
+      /** Version */
+      version: number
+    }
+    /** SearchTaskWrite */
+    SearchTaskWrite: {
+      /** City */
+      city?: string | null
+      /** Education */
+      education?: string | null
+      /**
+       * Enabled
+       * @default false
+       */
+      enabled: boolean
+      /** Excluded Companies */
+      excluded_companies?: string[]
+      /** Experience */
+      experience?: string | null
+      /** Keywords */
+      keywords?: string[]
+      /** Name */
+      name: string
+      /** Salary Max */
+      salary_max?: number | null
+      /** Salary Min */
+      salary_min?: number | null
+    }
     /**
      * SourceKind
      * @enum {string}
      */
     SourceKind: 'user' | 'jd' | 'correction'
+    /** StatsRead */
+    StatsRead: {
+      /** Definitions */
+      definitions: {
+        [key: string]: string
+      }
+      /** Metrics */
+      metrics: {
+        [key: string]: number | string
+      }
+      /**
+       * Period End
+       * Format: date-time
+       */
+      period_end: string
+      /**
+       * Period Start
+       * Format: date-time
+       */
+      period_start: string
+      /** Suggestions */
+      suggestions: string[]
+    }
+    /** TimelineEvent */
+    TimelineEvent: {
+      /** Actual Content */
+      actual_content?: string | null
+      /** Evaluation Job Id */
+      evaluation_job_id?: string | null
+      /** Fact Sources */
+      fact_sources?: string[]
+      /** Id */
+      id: string
+      /**
+       * Occurred At
+       * Format: date-time
+       */
+      occurred_at: string
+      /** Policy Snapshot */
+      policy_snapshot?: {
+        [key: string]: unknown
+      } | null
+      /** Result Code */
+      result_code?: string | null
+      /** Safe Summary */
+      safe_summary: string
+      /** Status */
+      status: string
+      /** Template Id */
+      template_id?: string | null
+      /** Template Version */
+      template_version?: number | null
+      /** Type */
+      type: string
+    }
+    /** TokenRefresh */
+    TokenRefresh: {
+      /** Device Id */
+      device_id: string
+      /** Refresh Token */
+      refresh_token: string
+    }
     /** TrackingPatch */
     TrackingPatch: {
       /** Application Status */
@@ -830,6 +2423,1442 @@ export interface components {
 }
 export type $defs = Record<string, never>
 export interface operations {
+  list_actions_api_automation_actions_get: {
+    parameters: {
+      query?: {
+        status?: string | null
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ActionRead'][]
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  post_action_api_automation_actions_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ActionRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json':
+            components['schemas']['ActionRead'] | components['schemas']['ApprovalRead']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  list_approvals_api_automation_approvals_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApprovalRead'][]
+        }
+      }
+    }
+  }
+  post_approval_decision_api_automation_approvals__approval_id__decision_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        approval_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ApprovalDecision']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApprovalRead']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  list_calendar_api_automation_calendar_get: {
+    parameters: {
+      query?: {
+        start?: string | null
+        end?: string | null
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CalendarEventRead'][]
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  list_calendar_agenda_api_automation_calendar_agenda_get: {
+    parameters: {
+      query?: {
+        start?: string | null
+        end?: string | null
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CalendarAgendaItem'][]
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  cancel_calendar_event_api_automation_calendar__event_id__cancel_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        event_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CalendarEventRead']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  confirm_calendar_event_api_automation_calendar__event_id__confirm_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        event_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CalendarEventRead']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  get_connector_status_api_automation_connector_status_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            [key: string]: unknown
+          }
+        }
+      }
+    }
+  }
+  list_conversations_api_automation_conversations_get: {
+    parameters: {
+      query?: {
+        query?: string | null
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ConversationRead'][]
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  remove_all_messages_api_automation_conversations_delete: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+    }
+  }
+  remove_position_messages_api_automation_conversations_position__position_id__delete: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        position_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  get_conversation_api_automation_conversations__conversation_id__get: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        conversation_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ConversationRead']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  request_attachment_approval_api_automation_conversations__conversation_id__attachment_approval_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        conversation_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AttachmentApprovalRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApprovalRead']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  remove_message_api_automation_conversations__conversation_id__messages__message_id__delete: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        conversation_id: string
+        message_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  post_emergency_stop_api_automation_emergency_stop_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EmergencyStop']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AutomationSettingsRead']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  list_notifications_api_automation_notifications_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['NotificationRead'][]
+        }
+      }
+    }
+  }
+  process_notification_api_automation_notifications__notification_id__processed_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        notification_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['NotificationRead']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  read_notification_api_automation_notifications__notification_id__read_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        notification_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['NotificationRead']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  get_pipeline_api_automation_pipeline_get: {
+    parameters: {
+      query?: {
+        application_status?: string | null
+        query?: string | null
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PipelineItem'][]
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  get_timeline_api_automation_pipeline__position_id__timeline_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        position_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TimelineEvent'][]
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  list_runs_api_automation_runs_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AutomationRunRead'][]
+        }
+      }
+    }
+  }
+  post_run_api_automation_runs_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AutomationRunCreate']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AutomationRunRead']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  post_due_followups_api_automation_runs_followups_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            [key: string]: number
+          }
+        }
+      }
+    }
+  }
+  pause_run_api_automation_runs__run_id__pause_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        run_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AutomationRunRead']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  list_search_tasks_api_automation_search_tasks_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SearchTaskRead'][]
+        }
+      }
+    }
+  }
+  post_search_task_api_automation_search_tasks_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SearchTaskWrite']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SearchTaskRead']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  put_search_task_api_automation_search_tasks__task_id__put: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        task_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SearchTaskWrite']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SearchTaskRead']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  remove_search_task_api_automation_search_tasks__task_id__delete: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        task_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  get_automation_settings_api_automation_settings_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AutomationSettingsRead']
+        }
+      }
+    }
+  }
+  put_automation_settings_api_automation_settings_put: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AutomationSettingsWrite']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AutomationSettingsRead']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  post_connector_enabled_api_automation_settings_connector_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ConnectorEnable']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AutomationSettingsRead']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  get_automation_readiness_api_automation_settings_readiness_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AutomationReadiness']
+        }
+      }
+    }
+  }
+  get_stats_api_automation_stats_get: {
+    parameters: {
+      query?: {
+        days?: number
+        search_task_id?: string | null
+        template_id?: string | null
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['StatsRead']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  list_templates_api_automation_templates_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MessageTemplateRead'][]
+        }
+      }
+    }
+  }
+  post_template_api_automation_templates_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MessageTemplateWrite']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MessageTemplateRead']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  put_template_api_automation_templates__template_id__put: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        template_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MessageTemplateWrite']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MessageTemplateRead']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  claim_command_api_companion_commands_claim_post: {
+    parameters: {
+      query?: never
+      header?: {
+        authorization?: string | null
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ActionClaim']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ActionRead'] | null
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  claim_exact_smoke_command_api_companion_commands__action_id__claim_post: {
+    parameters: {
+      query?: never
+      header?: {
+        authorization?: string | null
+      }
+      path: {
+        action_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ActionClaim']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ActionRead'] | null
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  post_command_result_api_companion_commands__action_id__result_post: {
+    parameters: {
+      query?: never
+      header?: {
+        authorization?: string | null
+      }
+      path: {
+        action_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ActionResult']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ActionRead']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  post_companion_event_api_companion_events_post: {
+    parameters: {
+      query?: never
+      header?: {
+        authorization?: string | null
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CompanionEventWrite']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            [key: string]: unknown
+          }
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  post_heartbeat_api_companion_heartbeat_post: {
+    parameters: {
+      query?: never
+      header?: {
+        authorization?: string | null
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['Heartbeat']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            [key: string]: string
+          }
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  poll_notifications_api_companion_notifications_get: {
+    parameters: {
+      query?: never
+      header?: {
+        authorization?: string | null
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['NotificationRead'][]
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  mark_notification_displayed_api_companion_notifications__notification_id__displayed_post: {
+    parameters: {
+      query?: never
+      header?: {
+        authorization?: string | null
+      }
+      path: {
+        notification_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['NotificationRead']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  post_pairing_api_companion_pairing_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PairingRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CompanionTokenRead']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  post_pairing_code_api_companion_pairing_code_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PairingCodeRead']
+        }
+      }
+    }
+  }
+  post_refresh_api_companion_pairing_refresh_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TokenRefresh']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CompanionTokenRead']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  get_companion_readiness_api_companion_readiness_get: {
+    parameters: {
+      query?: never
+      header?: {
+        authorization?: string | null
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            [key: string]: unknown
+          }
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   provider_config_api_config_provider_get: {
     parameters: {
       query?: never

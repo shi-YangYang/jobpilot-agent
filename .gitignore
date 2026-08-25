@@ -6,12 +6,15 @@ __pycache__/
 .ruff_cache/
 .pyright/
 .venv/
+.tools/
 node_modules/
 dist/
 coverage/
 htmlcov/
 playwright-report/
 test-results/
+.gstack/
+acceptance-probes/
 backups/
 logs/
 *.log

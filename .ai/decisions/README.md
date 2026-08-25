@@ -19,6 +19,9 @@
 | [DEC-011](DEC-011-provider-selection-deferred-to-plan.md) | Accepted | 具体模型与预算延后到 Technical Plan |
 | [DEC-012](DEC-012-evidence-driven-execution-efficiency.md) | Accepted | 使用证据失效边界优化 SDD 执行效率 |
 | [DEC-013](DEC-013-invariant-driven-defect-closure.md) | Accepted | 使用不变量与对抗性矩阵闭环缺陷 |
+| [DEC-014](DEC-014-controlled-recruiting-automation.md) | Accepted | 采用规则授权的受控求职自动化 |
+| [DEC-015](DEC-015-electron-companion-runtime.md) | Accepted | 使用 Electron Companion 扩展本地 Docker 核心 |
+| [DEC-016](DEC-016-boss-same-origin-readonly-api.md) | Accepted | 允许 BOSS 同源只读数据接口 |
 
 ## 何时创建
 
