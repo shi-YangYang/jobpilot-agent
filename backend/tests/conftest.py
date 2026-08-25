@@ -20,9 +20,7 @@ os.environ["LLM_PROVIDER"] = "fake"
 os.environ["LLM_API_KEY"] = ""
 os.environ["LLM_BASE_URL"] = "https://provider.invalid"
 os.environ.setdefault("JOB_POLL_INTERVAL_SECONDS", "0.05")
-os.environ.setdefault(
-    "AUTOMATION_MASTER_KEY", "am9icGlsb3Qtc3BlYzAwMi10ZXN0LWtleS0wMDAwMDA="
-)
+os.environ.setdefault("AUTOMATION_MASTER_KEY", "am9icGlsb3Qtc3BlYzAwMi10ZXN0LWtleS0wMDAwMDA=")
 
 if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
