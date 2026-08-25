@@ -98,14 +98,25 @@ jobs:
           node --version
           pnpm --version
 
-      - name: Companion quality and synthetic connector fixtures
+      - name: Install Companion dependencies
         working-directory: companion
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm format
-          pnpm lint
-          pnpm typecheck
-          pnpm test
+        run: pnpm install --frozen-lockfile
+
+      - name: Check Companion formatting
+        working-directory: companion
+        run: pnpm format
+
+      - name: Lint Companion
+        working-directory: companion
+        run: pnpm lint
+
+      - name: Type-check Companion
+        working-directory: companion
+        run: pnpm typecheck
+
+      - name: Test Companion synthetic connector fixtures
+        working-directory: companion
+        run: pnpm test
 
       - name: Build unsigned Windows x64 installer
         working-directory: companion
