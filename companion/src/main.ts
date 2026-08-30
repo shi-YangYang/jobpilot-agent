@@ -1,21 +1,30 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { pathToFileURL } from "node:url";
+import os from "node:os";
 
 import electronSquirrelStartup from "electron-squirrel-startup";
 import {
   app,
   BrowserWindow,
+  dialog,
   ipcMain,
   Menu,
   nativeImage,
   Notification,
   session,
-  shell,
   Tray,
 } from "electron";
+import type { IpcMainInvokeEvent } from "electron";
 
 import { BackendClient } from "./backend-client";
+import { DesktopRuntimeManager, SpawnProcessRunner } from "./desktop-runtime";
+import {
+  DesktopWindowStatePresenter,
+  isTrustedFrontendDocumentUrl,
+} from "./desktop-navigation";
+import { DesktopStateController } from "./desktop-state";
 import type { ConversationContext } from "./connectors/connector";
 import { BossConnector } from "./connectors/boss/connector";
 import {
@@ -43,10 +52,18 @@ import { resolveConnectorOrigin } from "./connectors/boss/selectors";
 import type { ActionCommand, ConnectorState } from "./contracts";
 import { SafeCredentialStore } from "./credential-store";
 import {
+  assertRuntimeConfig,
+  createPackagedRuntimeConfig,
+  importRuntimeConfig,
+  legacyRuntimeConfigCandidates,
+} from "./runtime-config";
+import { loadRuntimeManifest } from "./runtime-manifest";
+import {
   assertConnectorAccess,
   assertReadOnlyAccess,
 } from "./connector-access";
 import { MessageSyncCursor } from "./message-sync";
+import { isTrustedDesktopSender } from "./ipc-access";
 import {
   ConnectorCommandExecutor,
   ConnectorPageScheduler,
@@ -58,14 +75,32 @@ import {
 
 if (electronSquirrelStartup) app.quit();
 
+const hasSingleInstanceLock = app.requestSingleInstanceLock();
+if (!hasSingleInstanceLock) app.quit();
+
 const BACKEND_ORIGIN =
   process.env.JOBPILOT_BACKEND_ORIGIN ?? "http://127.0.0.1:8080";
 const BOSS_PARTITION = "persist:jobpilot-boss";
 const LOCAL_BOSS_COMPATIBLE =
   process.env.JOBPILOT_BOSS_COMPATIBLE?.trim().toLowerCase() !== "false";
 const ACCEPTANCE_MODE = process.env.JOBPILOT_ACCEPTANCE_MODE === "1";
+const DESKTOP_TEST_MODE = process.env.JOBPILOT_DESKTOP_TEST_MODE === "1";
+const DEVELOPER_MODE = process.argv.includes("--developer-mode");
+if (DESKTOP_TEST_MODE) {
+  const testUserData = process.env.JOBPILOT_DESKTOP_TEST_USER_DATA ?? "";
+  const resolvedTestData = path.resolve(testUserData);
+  const temporaryRoot = path.resolve(os.tmpdir()) + path.sep;
+  if (
+    !path.isAbsolute(testUserData) ||
+    !resolvedTestData.startsWith(temporaryRoot) ||
+    !path.basename(resolvedTestData).startsWith("jobpilot-spec003-")
+  ) {
+    throw new Error("desktop_test_user_data_invalid");
+  }
+  app.setPath("userData", resolvedTestData);
+}
 const BOSS_AUTOMATION_WRITES_ENABLED =
-  ACCEPTANCE_MODE || process.env.JOBPILOT_BOSS_WRITES_ENABLED === "1";
+  ACCEPTANCE_MODE || process.env.JOBPILOT_BOSS_WRITES_ENABLED !== "0";
 const LIVE_READONLY_ACCEPTANCE =
   process.env.JOBPILOT_LIVE_READONLY_ACCEPTANCE === "1";
 const LIVE_READONLY_CONTACT_CONFIRMED =
@@ -105,18 +140,23 @@ const LIVE_RECOVERY_SYNC_TARGET_URL =
 const LIVE_RECOVERY_SYNC_PAIRING_CODE =
   process.env.JOBPILOT_LIVE_RECOVERY_SYNC_PAIRING_CODE?.trim() ?? "";
 const BOSS_RUNTIME_ORIGIN = resolveConnectorOrigin(
-  ACCEPTANCE_MODE,
+  ACCEPTANCE_MODE || DESKTOP_TEST_MODE,
   process.env.JOBPILOT_ACCEPTANCE_FIXTURE_ORIGIN,
 );
 const BOSS_RUNTIME_ENTRY_URL = new URL("/web/geek/jobs", BOSS_RUNTIME_ORIGIN)
   .href;
-const COMMAND_INTERVAL_MS = ACCEPTANCE_MODE ? 500 : 5000;
-const HEARTBEAT_INTERVAL_MS = ACCEPTANCE_MODE ? 750 : 15_000;
-const MESSAGE_SYNC_INTERVAL_MS = ACCEPTANCE_MODE ? 500 : 5000;
-const NOTIFICATION_INTERVAL_MS = ACCEPTANCE_MODE ? 500 : 30_000;
+const COMMAND_INTERVAL_MS = ACCEPTANCE_MODE || DESKTOP_TEST_MODE ? 500 : 5000;
+const HEARTBEAT_INTERVAL_MS =
+  ACCEPTANCE_MODE || DESKTOP_TEST_MODE ? 750 : 15_000;
+const MESSAGE_SYNC_INTERVAL_MS =
+  ACCEPTANCE_MODE || DESKTOP_TEST_MODE ? 500 : 5000;
+const NOTIFICATION_INTERVAL_MS =
+  ACCEPTANCE_MODE || DESKTOP_TEST_MODE ? 500 : 30_000;
 let controlWindow: BrowserWindow | null = null;
 let bossWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
+let trayMenu: Menu | null = null;
+let trayActions = new Map<string, () => void>();
 let connector: BossConnector | null = null;
 let client: BackendClient | null = null;
 let stopped = true;
@@ -132,6 +172,17 @@ let readOnlyPositionContext: ConversationContext | null = null;
 const messageSyncCursor = new MessageSyncCursor();
 const connectorPageScheduler = new ConnectorPageScheduler();
 let commandExecutor: ConnectorCommandExecutor | null = null;
+const desktopState = new DesktopStateController(DEVELOPER_MODE);
+let runtimeManager: DesktopRuntimeManager | null = null;
+let configuredRuntime: ReturnType<typeof loadRuntimeManifest> | null = null;
+let runtimeEnvironmentPath = "";
+let runtimeInitialization: Promise<void> | null = null;
+let frontendOrigin = BACKEND_ORIGIN;
+let bootstrapUrl = "";
+let legacyControlUrl = "";
+let allowBossWindowClose = false;
+let safeQuitStarted = false;
+let legacyRuntimeDetected = false;
 
 function getDeviceId(): string {
   const statePath = path.join(app.getPath("userData"), "device.json");
@@ -152,21 +203,65 @@ function getDeviceId(): string {
   return deviceId;
 }
 
+function showBackgroundNoticeOnce(): void {
+  const preferencePath = path.join(
+    app.getPath("userData"),
+    "desktop-preferences.json",
+  );
+  try {
+    const value = JSON.parse(readFileSync(preferencePath, "utf8")) as {
+      trayNoticeShown?: unknown;
+    };
+    if (value.trayNoticeShown === true) return;
+  } catch {
+    // Missing or invalid non-sensitive UI preferences are safely recreated.
+  }
+  try {
+    if (Notification.isSupported()) {
+      new Notification({
+        title: "JobPilot 正在后台运行",
+        body: "可从系统托盘重新打开；退出 JobPilot 才会停止业务核心。",
+      }).show();
+    }
+    writeFileSync(preferencePath, JSON.stringify({ trayNoticeShown: true }), {
+      encoding: "utf8",
+      mode: 0o600,
+    });
+  } catch {
+    // A notification preference failure must not block hiding to the tray.
+  }
+}
+
 function createControlWindow(): BrowserWindow {
   const resources = assertCompanionResourcePaths(
     resolveCompanionResourcePaths(app.getAppPath()),
   );
   const window = new BrowserWindow({
-    width: 660,
-    height: 620,
+    width: ACCEPTANCE_MODE ? 660 : 1440,
+    height: ACCEPTANCE_MODE ? 620 : 920,
+    minWidth: ACCEPTANCE_MODE ? 0 : 1024,
+    minHeight: ACCEPTANCE_MODE ? 0 : 700,
     show: false,
-    title: "JobPilot Companion",
+    title: "JobPilot",
     webPreferences: {
       preload: resources.preloadScript,
       sandbox: true,
       nodeIntegration: false,
       contextIsolation: true,
+      additionalArguments: [
+        ...(DEVELOPER_MODE ? ["--jobpilot-developer-mode"] : []),
+        ...(ACCEPTANCE_MODE ? ["--jobpilot-legacy-control"] : []),
+      ],
     },
+  });
+  bootstrapUrl = pathToFileURL(resources.bootstrapHtml).href;
+  legacyControlUrl = pathToFileURL(resources.controlHtml).href;
+  window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  window.webContents.on("will-navigate", (event, url) => {
+    let allowed =
+      url === bootstrapUrl || (ACCEPTANCE_MODE && url === legacyControlUrl);
+    allowed ||= isTrustedFrontendDocumentUrl(url, frontendOrigin);
+    if (!allowed) event.preventDefault();
   });
   window.webContents.on("preload-error", () => {
     console.error("companion_control_preload_failed");
@@ -180,7 +275,10 @@ function createControlWindow(): BrowserWindow {
       if (isMainFrame) console.error("companion_control_page_load_failed");
     },
   );
-  void window.loadFile(resources.controlHtml).catch(() => {
+  const initialResource = ACCEPTANCE_MODE
+    ? resources.controlHtml
+    : resources.bootstrapHtml;
+  void window.loadFile(initialResource).catch(() => {
     console.error("companion_control_page_load_failed");
     window.destroy();
     app.exit(1);
@@ -189,6 +287,10 @@ function createControlWindow(): BrowserWindow {
     if (!isQuitting) {
       event.preventDefault();
       window.hide();
+      if (!ACCEPTANCE_MODE) {
+        showBackgroundNoticeOnce();
+        desktopState.update({ safeMessage: "JobPilot 正在后台运行。" });
+      }
     }
   });
   return window;
@@ -218,7 +320,11 @@ function createBossWindow(): BrowserWindow {
   window.webContents.setWindowOpenHandler(({ url }) => {
     try {
       const target = new URL(url);
-      if (target.origin === BOSS_RUNTIME_ORIGIN)
+      if (
+        !target.username &&
+        !target.password &&
+        target.origin === BOSS_RUNTIME_ORIGIN
+      )
         void window.loadURL(target.href);
     } catch {
       // Invalid and non-allowlisted targets are denied.
@@ -227,10 +333,27 @@ function createBossWindow(): BrowserWindow {
   });
   window.webContents.on("will-navigate", (event, url) => {
     try {
-      if (new URL(url).origin !== BOSS_RUNTIME_ORIGIN) event.preventDefault();
+      const target = new URL(url);
+      if (
+        target.username ||
+        target.password ||
+        target.origin !== BOSS_RUNTIME_ORIGIN
+      ) {
+        event.preventDefault();
+      }
     } catch {
       event.preventDefault();
     }
+  });
+  window.on("close", (event) => {
+    if (!allowBossWindowClose && !isQuitting) {
+      event.preventDefault();
+      window.hide();
+      desktopState.update({ bossWindowState: "hidden" });
+    }
+  });
+  window.on("show", () => {
+    desktopState.update({ bossWindowState: stopped ? "paused" : "visible" });
   });
   window.on("closed", () => {
     stopped = true;
@@ -243,6 +366,7 @@ function createBossWindow(): BrowserWindow {
     readOnlyPositionContext = null;
     readOnlyJobAccessById.clear();
     readOnlyNetworkCapture = null;
+    desktopState.update({ bossWindowState: "closed", connectorState });
   });
   connector = new BossConnector(
     window.webContents,
@@ -1314,18 +1438,100 @@ async function openBoss(): Promise<void> {
   connectorState = "ready";
   bossWindow.show();
   bossWindow.focus();
+  desktopState.update({
+    connectorState,
+    bossWindowState: "ready",
+    emergencyStopped: false,
+  });
+}
+
+async function openBossWorkspace(): Promise<void> {
+  if (!client || !client.isPaired())
+    throw new Error("desktop_service_not_connected");
+  if (!bossWindow) bossWindow = createBossWindow();
+  const runtimeWindow = bossWindow;
+  if (
+    shouldLoadBossRuntimeOrigin(
+      runtimeWindow.webContents.getURL(),
+      BOSS_RUNTIME_ORIGIN,
+    )
+  ) {
+    await loadBossRuntimeOrigin(runtimeWindow);
+  }
+  runtimeWindow.show();
+  runtimeWindow.focus();
+  connector?.resumeReadOnly();
+  let capability: Awaited<
+    ReturnType<BossConnector["detectCapability"]>
+  > | null = null;
+  try {
+    capability = (await connector?.detectCapability()) ?? null;
+  } catch {
+    capability = null;
+  }
+  if (capability?.kind === "login_required") {
+    stopped = true;
+    connectorState = "login_required";
+    desktopState.update({
+      connectorState,
+      bossWindowState: "login_required",
+      safeMessage: "请在 BOSS 工作区完成登录或验证。",
+    });
+    return;
+  }
+  const readiness = await client.readiness();
+  desktopState.update({
+    riskConfirmed: !readiness.missing.includes("risk_acknowledgement"),
+    emergencyStopped: Boolean(readiness.emergency_stopped),
+  });
+  if (
+    readiness.enabled &&
+    readiness.configured &&
+    readiness.local_compatibility_override &&
+    BOSS_AUTOMATION_WRITES_ENABLED &&
+    capability &&
+    !["captcha", "risk_control", "unknown"].includes(capability.kind)
+  ) {
+    connector?.resume();
+    ensureCommandExecutor();
+    stopped = false;
+    connectorState = "ready";
+    desktopState.update({
+      connectorState,
+      bossWindowState: "ready",
+      safeMessage: null,
+    });
+  } else {
+    stopped = true;
+    connector?.stop();
+    connectorState = capability?.kind === "captcha" ? "challenge" : "paused";
+    desktopState.update({ connectorState, bossWindowState: "paused" });
+  }
 }
 
 async function emergencyStop(): Promise<void> {
   stopped = true;
   connector?.stop();
   connectorState = "stopped";
+  desktopState.update({
+    connectorState,
+    emergencyStopped: true,
+    bossWindowState: bossWindow?.isVisible()
+      ? "paused"
+      : bossWindow
+        ? "hidden"
+        : "closed",
+  });
   try {
-    await fetch(`${BACKEND_ORIGIN}/api/automation/emergency-stop`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ stopped: true }),
-    });
+    const response = await fetch(
+      `${ACCEPTANCE_MODE ? BACKEND_ORIGIN : frontendOrigin}/api/automation/emergency-stop`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ stopped: true }),
+      },
+    );
+    if (!response.ok) throw new Error("emergency_stop_backend_failed");
   } catch {
     backendState = "后端不可用；本地停止仍然有效";
   }
@@ -1348,12 +1554,20 @@ async function commandTick(): Promise<void> {
       backendState = "后端或认证不可用";
       stopped = true;
       connector?.stop();
+      desktopState.update({
+        phase: "recoverable_error",
+        backendReady: false,
+        desktopConnected: false,
+        connectorState: "stopped",
+        safeMessage: "桌面服务连接失败；已停止领取新的自动化动作。",
+        availableActions: ["retry"],
+      });
     }
   });
 }
 
 async function heartbeatTick(): Promise<void> {
-  if (heartbeatBusy || !client) return;
+  if (heartbeatBusy || !client || !desktopState.get().desktopConnected) return;
   heartbeatBusy = true;
   try {
     const activeConnector = connector;
@@ -1391,11 +1605,40 @@ async function heartbeatTick(): Promise<void> {
       }
     }
     await client.heartbeat(connectorState, capability?.reason);
+    const currentReadiness = await client.readiness();
     backendState = "已连接";
+    desktopState.update({
+      phase: "ready",
+      backendReady: true,
+      desktopConnected: true,
+      connectorState,
+      emergencyStopped: Boolean(currentReadiness.emergency_stopped),
+      riskConfirmed: Boolean(currentReadiness.risk_acknowledged),
+      safeMessage: null,
+      availableActions: [],
+      bossWindowState:
+        connectorState === "login_required"
+          ? "login_required"
+          : connectorState === "ready" && bossWindow?.isVisible()
+            ? "ready"
+            : bossWindow
+              ? bossWindow.isVisible()
+                ? "paused"
+                : "hidden"
+              : "closed",
+    });
   } catch {
     backendState = "后端或认证不可用";
     if (connector) connector.stop();
     stopped = true;
+    desktopState.update({
+      phase: "recoverable_error",
+      backendReady: false,
+      desktopConnected: false,
+      connectorState: "stopped",
+      safeMessage: "桌面服务连接失败；已停止领取新的自动化动作。",
+      availableActions: ["retry"],
+    });
   } finally {
     heartbeatBusy = false;
   }
@@ -1421,7 +1664,8 @@ async function messageSyncTick(): Promise<void> {
 }
 
 async function notificationTick(): Promise<void> {
-  if (notificationBusy || !client) return;
+  if (notificationBusy || !client || !desktopState.get().desktopConnected)
+    return;
   notificationBusy = true;
   try {
     const items = await client.notifications();
@@ -1442,48 +1686,426 @@ async function notificationTick(): Promise<void> {
   }
 }
 
+function isTrustedMainSender(event: IpcMainInvokeEvent): boolean {
+  if (!controlWindow || controlWindow.isDestroyed()) return false;
+  const senderFrame = event.senderFrame;
+  if (!senderFrame) return false;
+  return isTrustedDesktopSender({
+    senderId: event.sender.id,
+    mainWindowId: controlWindow.webContents.id,
+    isMainFrame: senderFrame === event.sender.mainFrame,
+    senderUrl: senderFrame.url,
+    bootstrapUrl,
+    legacyControlUrl,
+    frontendOrigin,
+    legacyControlAllowed: ACCEPTANCE_MODE,
+  });
+}
+
+function handleTrusted(
+  channel: string,
+  handler: (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown,
+): void {
+  ipcMain.handle(channel, (event, ...args: unknown[]) => {
+    if (!isTrustedMainSender(event))
+      throw new Error("desktop_ipc_sender_denied");
+    return handler(event, ...args);
+  });
+}
+
+async function clearBossSession(): Promise<void> {
+  stopped = true;
+  connector?.stop();
+  await connector?.clearSession();
+  messageSyncCursor.clear();
+  commandExecutor = null;
+  allowBossWindowClose = true;
+  bossWindow?.destroy();
+  allowBossWindowClose = false;
+  await client
+    ?.event(randomUUID(), "session_cleared", {})
+    .catch(() => undefined);
+  connectorState = "disabled";
+  readOnlyMode = false;
+  readOnlyPositionContext = null;
+  desktopState.update({ connectorState, bossWindowState: "closed" });
+}
+
+function takeOverBoss(): void {
+  stopped = true;
+  connector?.takeOver();
+  connectorState = "paused";
+  desktopState.update({ connectorState, bossWindowState: "paused" });
+}
+
+function setAutostartValue(enabled: unknown): void {
+  if (typeof enabled !== "boolean") throw new Error("autostart_value_invalid");
+  app.setLoginItemSettings({ openAtLogin: enabled });
+}
+
+function assertDeveloperMode(): void {
+  if (!DEVELOPER_MODE) throw new Error("developer_mode_required");
+}
+
+function desktopProjectOverride(): string | undefined {
+  if (!DESKTOP_TEST_MODE) return undefined;
+  const value = process.env.JOBPILOT_DESKTOP_PROJECT;
+  return value && /^jobpilot-spec003-(?:impl|acceptance)$/u.test(value)
+    ? value
+    : undefined;
+}
+
+async function productDataVolumeExists(): Promise<boolean | null> {
+  if (!configuredRuntime) return null;
+  const project =
+    desktopProjectOverride() ?? configuredRuntime.manifest.compose_project;
+  const volumeName = `${project}_postgres_data`;
+  let volumeOutput = "";
+  try {
+    const result = await new SpawnProcessRunner().run(
+      "docker",
+      [
+        "volume",
+        "ls",
+        "--filter",
+        `name=^${volumeName}$`,
+        "--format",
+        "{{.Name}}",
+      ],
+      configuredRuntime.runtimeDirectory,
+    );
+    volumeOutput = result.stdout;
+  } catch {
+    return null;
+  }
+  const volumeExists = volumeOutput
+    .split(/\r?\n/u)
+    .some((line) => line.trim() === volumeName);
+  volumeOutput = "";
+  return volumeExists;
+}
+
+async function prepareRuntimeConfiguration(): Promise<void> {
+  if (!configuredRuntime) throw new Error("runtime_manifest_unreadable");
+  if (existsSync(runtimeEnvironmentPath)) {
+    assertRuntimeConfig(runtimeEnvironmentPath);
+    if (app.isPackaged) {
+      legacyRuntimeDetected = (await productDataVolumeExists()) === true;
+    }
+    return;
+  }
+  if (!app.isPackaged) throw new Error("runtime_config_unreadable");
+
+  const volumeExists = await productDataVolumeExists();
+  if (volumeExists === null) throw new Error("docker_unavailable");
+  legacyRuntimeDetected = volumeExists;
+  if (volumeExists) throw new Error("legacy_runtime_config_required");
+  createPackagedRuntimeConfig(
+    configuredRuntime.environmentTemplatePath,
+    runtimeEnvironmentPath,
+  );
+}
+
+function showRuntimeConfigurationFailure(error: unknown): void {
+  const raw = error instanceof Error ? error.message : "";
+  const errorCode = /^[a-z0-9_]{1,80}$/u.test(raw)
+    ? raw
+    : "runtime_configuration_invalid";
+  const canImport =
+    app.isPackaged &&
+    [
+      "legacy_runtime_config_required",
+      "runtime_config_incomplete",
+      "runtime_config_unreadable",
+      "runtime_config_invalid",
+      "runtime_config_database_invalid",
+      "runtime_config_master_key_invalid",
+      "runtime_config_import_failed",
+      "runtime_config_source_invalid",
+    ].includes(errorCode);
+  const isDockerUnavailable = errorCode === "docker_unavailable";
+  desktopState.update({
+    phase: "recoverable_error",
+    errorCode,
+    safeMessage: isDockerUnavailable
+      ? "Docker Desktop 未启动或不可用。请启动 Docker Desktop 后重试。"
+      : canImport
+        ? "检测到现有 JobPilot 数据，但没有可验证的运行配置。请明确选择原有 .env；现有数据不会被覆盖。"
+        : "JobPilot 运行配置缺失或无效。请恢复原配置后重试，现有数据未被修改。",
+    availableActions: isDockerUnavailable
+      ? ["retry", "quit"]
+      : canImport
+        ? ["import_legacy_config", "quit"]
+        : ["quit"],
+  });
+}
+
+async function initializeDesktopRuntimeOnce(): Promise<void> {
+  if (!configuredRuntime || !client) return;
+  try {
+    await prepareRuntimeConfiguration();
+  } catch (error) {
+    showRuntimeConfigurationFailure(error);
+    return;
+  }
+  if (!runtimeManager) {
+    const activeClient = client;
+    const projectOverride = desktopProjectOverride();
+    runtimeManager = new DesktopRuntimeManager({
+      runtime: configuredRuntime,
+      environmentPath: runtimeEnvironmentPath,
+      deviceId: getDeviceId(),
+      state: desktopState,
+      authentication: {
+        authenticateExisting: async () => {
+          const readiness = await activeClient.readiness();
+          backendState = "已连接";
+          connectorState = readiness.connector_state;
+          desktopState.update({
+            connectorState,
+            emergencyStopped: Boolean(readiness.emergency_stopped),
+            riskConfirmed: Boolean(readiness.risk_acknowledged),
+          });
+        },
+        acceptProvisioned: (value) => {
+          activeClient.acceptProvisioned(value);
+        },
+      },
+      ...(legacyRuntimeDetected
+        ? { recoveryActions: ["import_legacy_config"] }
+        : {}),
+      ...(projectOverride
+        ? {
+            projectOverride,
+            allowIsolatedProject: true,
+          }
+        : {}),
+    });
+  }
+  await runtimeManager.start();
+}
+
+function initializeDesktopRuntime(): Promise<void> {
+  if (!runtimeInitialization) {
+    runtimeInitialization = initializeDesktopRuntimeOnce().finally(() => {
+      runtimeInitialization = null;
+    });
+  }
+  return runtimeInitialization;
+}
+
+async function retryDesktopRuntime(): Promise<void> {
+  if (runtimeManager) {
+    await runtimeManager.retry();
+    return;
+  }
+  await initializeDesktopRuntime();
+}
+
+async function importLegacyRuntimeConfiguration(): Promise<boolean> {
+  if (
+    !app.isPackaged ||
+    !configuredRuntime ||
+    !desktopState.get().availableActions.includes("import_legacy_config")
+  ) {
+    throw new Error("runtime_config_import_not_allowed");
+  }
+  let trustedCandidates: string[] = [];
+  try {
+    const result = await new SpawnProcessRunner().run(
+      "docker",
+      [
+        "ps",
+        "--all",
+        "--filter",
+        "label=com.docker.compose.project=jobpilot",
+        "--format",
+        '{{.Label "com.docker.compose.project.working_dir"}}',
+      ],
+      configuredRuntime.runtimeDirectory,
+    );
+    trustedCandidates = legacyRuntimeConfigCandidates(result.stdout);
+  } catch {
+    trustedCandidates = [];
+  }
+  const options: Electron.OpenDialogOptions = {
+    title: "选择原有 JobPilot 配置",
+    buttonLabel: "确认导入",
+    properties: ["openFile"],
+    ...(trustedCandidates[0] ? { defaultPath: trustedCandidates[0] } : {}),
+  };
+  const result = controlWindow
+    ? await dialog.showOpenDialog(controlWindow, options)
+    : await dialog.showOpenDialog(options);
+  const [selectedFile] = result.filePaths;
+  if (result.canceled || !selectedFile || result.filePaths.length !== 1) {
+    return false;
+  }
+  const selectedPath = path.resolve(selectedFile);
+  const recognized = trustedCandidates.some(
+    (candidate) =>
+      path.resolve(candidate).toLowerCase() === selectedPath.toLowerCase(),
+  );
+  const confirmation = controlWindow
+    ? await dialog.showMessageBox(controlWindow, {
+        type: "warning",
+        buttons: ["导入配置", "取消"],
+        defaultId: 1,
+        cancelId: 1,
+        message: "确认使用这份原有 JobPilot 配置？",
+        detail: `来源目录：${path.dirname(selectedPath)}\n${
+          recognized
+            ? "该目录与当前 JobPilot Compose 标签一致。"
+            : "未从当前容器标签确认该目录；只会在本机导入，并由数据库密钥指纹再次校验。"
+        }`,
+      })
+    : await dialog.showMessageBox({
+        type: "warning",
+        buttons: ["导入配置", "取消"],
+        defaultId: 1,
+        cancelId: 1,
+        message: "确认使用这份原有 JobPilot 配置？",
+        detail: `来源目录：${path.dirname(selectedPath)}\n${
+          recognized
+            ? "该目录与当前 JobPilot Compose 标签一致。"
+            : "未从当前容器标签确认该目录；只会在本机导入，并由数据库密钥指纹再次校验。"
+        }`,
+      });
+  if (confirmation.response !== 0) return false;
+  try {
+    importRuntimeConfig(selectedPath, runtimeEnvironmentPath);
+  } catch (error) {
+    showRuntimeConfigurationFailure(error);
+    return false;
+  }
+  await initializeDesktopRuntime().catch(() => undefined);
+  return true;
+}
+
 function registerIpc(): void {
-  ipcMain.handle("control:status", () => ({
+  handleTrusted("desktop:get-state", () => desktopState.get());
+  handleTrusted("desktop:retry-core", retryDesktopRuntime);
+  handleTrusted(
+    "desktop:import-legacy-config",
+    importLegacyRuntimeConfiguration,
+  );
+  handleTrusted("desktop:open-boss", openBossWorkspace);
+  handleTrusted("desktop:take-over-boss", takeOverBoss);
+  handleTrusted("desktop:clear-boss-session", clearBossSession);
+  handleTrusted("desktop:emergency-stop", emergencyStop);
+  handleTrusted(
+    "desktop:get-autostart",
+    () => app.getLoginItemSettings().openAtLogin,
+  );
+  handleTrusted("desktop:set-autostart", (_event, enabled) => {
+    setAutostartValue(enabled);
+  });
+  handleTrusted("desktop:quit", () => runSafeQuit());
+  handleTrusted("desktop:developer-open-readonly", () => {
+    assertDeveloperMode();
+    return openBossReadOnly();
+  });
+  handleTrusted("desktop:developer-inspect-readonly", () => {
+    assertDeveloperMode();
+    return inspectBossReadOnly();
+  });
+  handleTrusted("desktop:developer-sync-readonly", () => {
+    assertDeveloperMode();
+    return syncBossReadOnly();
+  });
+
+  handleTrusted("control:status", () => ({
     paired: client?.isPaired() ?? false,
     stopped,
     connectorState,
     backendState,
     readOnlyMode,
   }));
-  ipcMain.handle("control:pair", async (_event, code: unknown) => {
-    if (typeof code !== "string" || !/^\d{6}$/.test(code))
+  handleTrusted("control:pair", async (_event, code) => {
+    if (!ACCEPTANCE_MODE) throw new Error("manual_pairing_disabled");
+    if (typeof code !== "string" || !/^\d{6}$/u.test(code))
       throw new Error("pairing_code_invalid");
     if (!client) throw new Error("backend_client_missing");
     await client.pair(code, "Windows 11 Companion");
     backendState = "已连接";
   });
-  ipcMain.handle("control:open-boss-readonly", openBossReadOnly);
-  ipcMain.handle("control:inspect-boss-readonly", inspectBossReadOnly);
-  ipcMain.handle("control:sync-boss-readonly", syncBossReadOnly);
-  ipcMain.handle("control:open-boss", openBoss);
-  ipcMain.handle("control:take-over", () => {
-    stopped = true;
-    connector?.takeOver();
-    connectorState = "paused";
+  handleTrusted("control:open-boss-readonly", () => {
+    if (!ACCEPTANCE_MODE && !DEVELOPER_MODE)
+      throw new Error("developer_mode_required");
+    return openBossReadOnly();
   });
-  ipcMain.handle("control:clear-session", async () => {
-    stopped = true;
-    await connector?.clearSession();
-    messageSyncCursor.clear();
-    commandExecutor = null;
-    bossWindow?.close();
-    await client?.event(randomUUID(), "session_cleared", {});
-    connectorState = "disabled";
-    readOnlyMode = false;
-    readOnlyPositionContext = null;
+  handleTrusted("control:inspect-boss-readonly", () => {
+    if (!ACCEPTANCE_MODE && !DEVELOPER_MODE)
+      throw new Error("developer_mode_required");
+    return inspectBossReadOnly();
   });
-  ipcMain.handle("control:emergency-stop", emergencyStop);
-  ipcMain.handle("control:open-web", () => shell.openExternal(BACKEND_ORIGIN));
-  ipcMain.handle("control:set-autostart", (_event, enabled: unknown) => {
-    if (typeof enabled !== "boolean")
-      throw new Error("autostart_value_invalid");
-    app.setLoginItemSettings({ openAtLogin: enabled });
+  handleTrusted("control:sync-boss-readonly", () => {
+    if (!ACCEPTANCE_MODE && !DEVELOPER_MODE)
+      throw new Error("developer_mode_required");
+    return syncBossReadOnly();
   });
+  handleTrusted("control:open-boss", openBoss);
+  handleTrusted("control:take-over", takeOverBoss);
+  handleTrusted("control:clear-session", clearBossSession);
+  handleTrusted("control:emergency-stop", emergencyStop);
+  handleTrusted("control:open-web", () => {
+    throw new Error("external_web_entry_removed");
+  });
+  handleTrusted("control:set-autostart", (_event, enabled) => {
+    setAutostartValue(enabled);
+  });
+}
+
+async function runSafeQuit(): Promise<void> {
+  if (safeQuitStarted) return;
+  safeQuitStarted = true;
+  isQuitting = true;
+  stopped = true;
+  desktopState.update({
+    phase: "quiescing",
+    desktopConnected: false,
+    safeMessage: "正在安全结束进行中的自动化动作…",
+    availableActions: [],
+  });
+  await connectorPageScheduler.waitForIdle();
+  connector?.stop();
+  if (client?.isPaired()) {
+    try {
+      await client.revoke();
+    } catch {
+      safeQuitStarted = false;
+      isQuitting = false;
+      desktopState.update({
+        phase: "recoverable_error",
+        errorCode: "desktop_revoke_failed",
+        safeMessage: "桌面服务连接尚未安全撤销。请恢复业务核心后重试退出。",
+        availableActions: ["retry", "quit"],
+      });
+      controlWindow?.show();
+      return;
+    }
+  }
+  allowBossWindowClose = true;
+  bossWindow?.destroy();
+  allowBossWindowClose = false;
+  try {
+    await runtimeManager?.stop();
+  } catch {
+    safeQuitStarted = false;
+    isQuitting = false;
+    desktopState.update({
+      phase: "recoverable_error",
+      errorCode: "core_stop_failed",
+      safeMessage: "JobPilot 业务核心未能安全停止。请重试退出或打开诊断。",
+      availableActions: ["quit"],
+    });
+    controlWindow?.show();
+    return;
+  }
+  controlWindow?.destroy();
+  tray?.destroy();
+  tray = null;
+  app.exit(0);
 }
 
 function createTray(): Tray {
@@ -1494,25 +2116,36 @@ function createTray(): Tray {
     ),
   );
   const result = new Tray(pixel);
-  result.setToolTip("JobPilot Companion");
-  result.setContextMenu(
-    Menu.buildFromTemplate([
-      { label: "打开 Companion", click: () => controlWindow?.show() },
-      {
-        label: "打开 JobPilot Web",
-        click: () => void shell.openExternal(BACKEND_ORIGIN),
+  result.setToolTip("JobPilot");
+  trayActions = new Map([
+    [
+      "打开 JobPilot",
+      () => {
+        controlWindow?.show();
+        controlWindow?.focus();
       },
-      { label: "紧急停止", click: () => void emergencyStop() },
-      { type: "separator" },
-      {
-        label: "退出",
-        click: () => {
-          isQuitting = true;
-          app.quit();
-        },
-      },
-    ]),
-  );
+    ],
+    ["打开/返回 BOSS 工作区", () => void openBossWorkspace()],
+    ["紧急停止", () => void emergencyStop()],
+    ["退出 JobPilot", () => void runSafeQuit()],
+  ]);
+  trayMenu = Menu.buildFromTemplate([
+    {
+      label: "打开 JobPilot",
+      click: () => trayActions.get("打开 JobPilot")?.(),
+    },
+    {
+      label: "打开/返回 BOSS 工作区",
+      click: () => trayActions.get("打开/返回 BOSS 工作区")?.(),
+    },
+    { label: "紧急停止", click: () => trayActions.get("紧急停止")?.() },
+    { type: "separator" },
+    {
+      label: "退出 JobPilot",
+      click: () => trayActions.get("退出 JobPilot")?.(),
+    },
+  ]);
+  result.setContextMenu(trayMenu);
   result.on("double-click", () => controlWindow?.show());
   return result;
 }
@@ -1520,23 +2153,98 @@ function createTray(): Tray {
 void app
   .whenReady()
   .then(() => {
+    let runtimeSetupError: string | null = null;
+    if (!ACCEPTANCE_MODE) {
+      try {
+        const runtimeDirectory = app.isPackaged
+          ? path.join(process.resourcesPath, "runtime")
+          : path.resolve(app.getAppPath(), "..");
+        configuredRuntime = loadRuntimeManifest(
+          runtimeDirectory,
+          app.isPackaged
+            ? "runtime-manifest.json"
+            : "runtime-manifest.source.json",
+        );
+        frontendOrigin = configuredRuntime.manifest.frontend_origin;
+        runtimeEnvironmentPath = app.isPackaged
+          ? path.join(app.getPath("userData"), "runtime", ".env")
+          : path.join(runtimeDirectory, ".env");
+      } catch (error) {
+        configuredRuntime = null;
+        runtimeSetupError =
+          error instanceof Error && /^[a-z0-9_]{1,80}$/u.test(error.message)
+            ? error.message
+            : "runtime_configuration_invalid";
+      }
+    }
     const credentialPath = path.join(
       app.getPath("userData"),
       "companion-refresh.bin",
     );
     client = new BackendClient(
-      BACKEND_ORIGIN,
+      ACCEPTANCE_MODE ? BACKEND_ORIGIN : frontendOrigin,
       getDeviceId(),
       new SafeCredentialStore(credentialPath),
     );
     registerIpc();
     controlWindow = createControlWindow();
+    const desktopWindowPresenter = new DesktopWindowStatePresenter(
+      {
+        isDestroyed: () => !controlWindow || controlWindow.isDestroyed(),
+        currentUrl: () => controlWindow?.webContents.getURL() ?? "",
+        sendState: (state) => {
+          controlWindow?.webContents.send("desktop:state", state);
+        },
+        loadFrontend: (url) =>
+          controlWindow?.loadURL(url) ??
+          Promise.reject(new Error("desktop_window_missing")),
+      },
+      frontendOrigin,
+      ACCEPTANCE_MODE,
+      () => {
+        desktopState.update({
+          phase: "recoverable_error",
+          errorCode: "frontend_navigation_failed",
+          safeMessage: "JobPilot 界面加载失败。请重试。",
+          availableActions: ["retry", "quit"],
+        });
+      },
+    );
+    desktopState.subscribe((state) => {
+      desktopWindowPresenter.present(state);
+    });
     tray = createTray();
+    if (DESKTOP_TEST_MODE) {
+      (
+        globalThis as typeof globalThis & {
+          __jobpilotDesktopTest?: {
+            trayLabels(): string[];
+            invokeTray(label: string): boolean;
+          };
+        }
+      ).__jobpilotDesktopTest = {
+        trayLabels: () =>
+          trayMenu?.items
+            .filter((item) => item.type !== "separator")
+            .map((item) => item.label) ?? [],
+        invokeTray: (label) => {
+          const action = trayActions.get(label);
+          if (!action) return false;
+          action();
+          return true;
+        },
+      };
+    }
     setInterval(() => void commandTick(), COMMAND_INTERVAL_MS);
     setInterval(() => void heartbeatTick(), HEARTBEAT_INTERVAL_MS);
     setInterval(() => void messageSyncTick(), MESSAGE_SYNC_INTERVAL_MS);
     setInterval(() => void notificationTick(), NOTIFICATION_INTERVAL_MS);
     controlWindow.show();
+    if (runtimeSetupError) {
+      showRuntimeConfigurationFailure(new Error(runtimeSetupError));
+    } else if (configuredRuntime) {
+      void initializeDesktopRuntime().catch(() => undefined);
+    }
     const liveModeCount = [
       LIVE_READONLY_ACCEPTANCE,
       Boolean(LIVE_SEND_SMOKE_ACTION_ID),
@@ -1703,6 +2411,11 @@ void app
 
 app.on("window-all-closed", () => {
   // Companion stays in the Windows tray until the user explicitly exits.
+});
+
+app.on("second-instance", () => {
+  controlWindow?.show();
+  controlWindow?.focus();
 });
 
 app.on("before-quit", () => {

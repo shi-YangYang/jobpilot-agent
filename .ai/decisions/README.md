@@ -22,6 +22,7 @@
 | [DEC-014](DEC-014-controlled-recruiting-automation.md) | Accepted | 采用规则授权的受控求职自动化 |
 | [DEC-015](DEC-015-electron-companion-runtime.md) | Accepted | 使用 Electron Companion 扩展本地 Docker 核心 |
 | [DEC-016](DEC-016-boss-same-origin-readonly-api.md) | Accepted | 允许 BOSS 同源只读数据接口 |
+| [DEC-017](DEC-017-unified-electron-desktop-shell.md) | Accepted | 使用 Electron 统一桌面入口并管理 Docker 业务核心 |
 
 ## 何时创建
 

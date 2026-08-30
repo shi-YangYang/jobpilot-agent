@@ -3857,7 +3857,7 @@
   "info": {
     "description": "本地单用户岗位评估与受控求职自动化 API",
     "title": "JobPilot-Agent API",
-    "version": "0.2.0"
+    "version": "0.3.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -5906,6 +5906,46 @@
           }
         },
         "summary": "Get Companion Readiness",
+        "tags": ["companion"]
+      }
+    },
+    "/api/companion/session/revoke": {
+      "post": {
+        "operationId": "post_revoke_session_api_companion_session_revoke_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Revoke Session",
         "tags": ["companion"]
       }
     },

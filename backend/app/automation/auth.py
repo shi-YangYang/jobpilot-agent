@@ -124,6 +124,49 @@ async def exchange_pairing_code(
     )
 
 
+async def provision_companion_credential(
+    session: AsyncSession,
+    settings: Settings,
+    *,
+    device_id: str,
+    device_label: str,
+) -> CompanionTokenRead:
+    """Create or rotate a desktop credential from the trusted container CLI."""
+    EncryptionService.from_settings(settings)
+    existing = await session.scalar(
+        select(CompanionCredential)
+        .where(CompanionCredential.device_id == device_id)
+        .with_for_update()
+    )
+    refresh_token = secrets.token_urlsafe(48)
+    credential = CompanionCredential(
+        id=uuid4(),
+        credential_hash=_hash(refresh_token),
+        device_id=device_id,
+        device_label=device_label,
+        expires_at=_now() + timedelta(days=settings.companion_refresh_ttl_days),
+    )
+    access_token = issue_access_token(settings, credential)
+    if existing is not None:
+        await session.delete(existing)
+        await session.flush()
+    session.add(credential)
+    await session.commit()
+    return CompanionTokenRead(
+        access_token=access_token,
+        refresh_token=refresh_token,
+        expires_in=settings.companion_token_ttl_seconds,
+    )
+
+
+async def revoke_companion_credential(
+    session: AsyncSession, credential: CompanionCredential
+) -> None:
+    if credential.revoked_at is None:
+        credential.revoked_at = _now()
+        await session.commit()
+
+
 async def refresh_access_token(
     session: AsyncSession, settings: Settings, payload: TokenRefresh
 ) -> CompanionTokenRead:
@@ -156,6 +199,24 @@ async def require_companion(
         credential is None
         or credential.device_id != payload.get("sub")
         or credential.revoked_at is not None
+        or credential.expires_at <= _now()
+    ):
+        raise AppError(401, "companion_token_revoked", "Companion 凭证已经撤销。")
+    return credential
+
+
+async def require_companion_for_revoke(
+    authorization: Annotated[str | None, Header()] = None,
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> CompanionCredential:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise AppError(401, "companion_token_required", "需要 Companion Bearer Token。")
+    payload = decode_access_token(settings, authorization.removeprefix("Bearer "))
+    credential = await session.get(CompanionCredential, UUID(str(payload["credential_id"])))
+    if (
+        credential is None
+        or credential.device_id != payload.get("sub")
         or credential.expires_at <= _now()
     ):
         raise AppError(401, "companion_token_revoked", "Companion 凭证已经撤销。")

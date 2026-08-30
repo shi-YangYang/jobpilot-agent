@@ -15,6 +15,8 @@ from app.automation.auth import (
     exchange_pairing_code,
     refresh_access_token,
     require_companion,
+    require_companion_for_revoke,
+    revoke_companion_credential,
 )
 from app.automation.crypto import EncryptionService
 from app.automation.schemas import (
@@ -1052,7 +1054,12 @@ async def get_connector_status(
 
 
 @companion_router.post("/pairing/code", response_model=PairingCodeRead, status_code=201)
-async def post_pairing_code(session: AsyncSession = Depends(get_session)) -> PairingCodeRead:
+async def post_pairing_code(
+    session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> PairingCodeRead:
+    if not settings.manual_pairing_enabled:
+        raise AppError(404, "manual_pairing_disabled", "桌面服务已使用自动连接。")
     return await create_pairing_code(session)
 
 
@@ -1062,6 +1069,8 @@ async def post_pairing(
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> CompanionTokenRead:
+    if not settings.manual_pairing_enabled:
+        raise AppError(404, "manual_pairing_disabled", "桌面服务已使用自动连接。")
     return await exchange_pairing_code(session, settings, payload)
 
 
@@ -1072,6 +1081,15 @@ async def post_refresh(
     settings: Settings = Depends(get_settings),
 ) -> CompanionTokenRead:
     return await refresh_access_token(session, settings, payload)
+
+
+@companion_router.post("/session/revoke", status_code=204)
+async def post_revoke_session(
+    credential: CompanionCredential = Depends(require_companion_for_revoke),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    await revoke_companion_credential(session, credential)
+    return Response(status_code=204)
 
 
 @companion_router.get("/readiness", response_model=dict[str, Any])
@@ -1088,6 +1106,8 @@ async def get_companion_readiness(
     )
     return {
         "enabled": automation.enabled,
+        "emergency_stopped": automation.emergency_stopped,
+        "risk_acknowledged": automation.risk_ack_at is not None,
         "configured": configured,
         "missing": missing,
         "connector_state": connector.state if connector else "disabled",

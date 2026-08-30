@@ -18,6 +18,7 @@ services:
     networks: [internal]
 
   backend:
+    image: jobpilot-backend:0.3.0
     build:
       context: ./backend
       target: runtime
@@ -38,6 +39,8 @@ services:
       JOB_POLL_INTERVAL_SECONDS: ${JOB_POLL_INTERVAL_SECONDS:-0.25}
       MAX_JD_CHARACTERS: ${MAX_JD_CHARACTERS:-30000}
       AUTOMATION_MASTER_KEY: ${AUTOMATION_MASTER_KEY:-}
+      MANUAL_PAIRING_ENABLED: ${MANUAL_PAIRING_ENABLED:-false}
+      DESKTOP_RUNTIME_MANAGED: "true"
     depends_on:
       db:
         condition: service_healthy
@@ -50,6 +53,7 @@ services:
     networks: [internal]
 
   frontend:
+    image: jobpilot-frontend:0.3.0
     build:
       context: ./frontend
       target: runtime

@@ -170,13 +170,6 @@
   color: #f8fafc;
 }
 
-.pairing-code {
-  margin-left: 18px;
-  font-family: ui-monospace, monospace;
-  font-size: 24px;
-  letter-spacing: 0.18em;
-}
-
 .message-bubble {
   width: min(72%, 720px);
   margin: 12px 0;
@@ -262,6 +255,56 @@ nav a.active {
   width: min(1180px, 100%);
   margin: 0 auto;
   padding: 32px 24px 64px;
+}
+.desktop-status {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 46px;
+  padding: 7px max(24px, calc((100vw - 1180px) / 2));
+  color: #dbeafe;
+  background: #17233a;
+  border-top: 1px solid #263a58;
+  font-size: 13px;
+}
+.desktop-status span,
+.desktop-status strong {
+  white-space: nowrap;
+}
+.desktop-status .alert,
+.desktop-status strong {
+  color: #fda29b;
+}
+.first-run-guide {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  padding: 18px max(24px, calc((100vw - 1180px) / 2));
+  background: #eef4ff;
+  border-bottom: 1px solid #c7d7fe;
+}
+.first-run-guide > div:not(.guide-actions) {
+  display: grid;
+  gap: 5px;
+}
+.first-run-guide span {
+  color: #475467;
+  font-size: 13px;
+}
+.guide-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 10px;
+}
+.developer-link {
+  color: #fde68a;
+}
+.desktop-actions {
+  margin-top: 18px;
+  flex-wrap: wrap;
 }
 .page-heading {
   display: flex;
@@ -423,5 +466,13 @@ h2 {
   }
   nav {
     gap: 14px;
+  }
+  .desktop-status {
+    overflow-x: auto;
+    padding: 7px 14px;
+  }
+  .first-run-guide {
+    grid-template-columns: 1fr;
+    padding: 14px;
   }
 }

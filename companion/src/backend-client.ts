@@ -147,6 +147,20 @@ export class BackendClient {
     return this.authenticated<CompanionReadiness>("/api/companion/readiness");
   }
 
+  acceptProvisioned(response: PairingResponse): void {
+    if (!response.refresh_token)
+      throw new Error("provisioned_refresh_token_missing");
+    this.credentials.setRefreshToken(response.refresh_token);
+    this.acceptAccess(response);
+  }
+
+  async revoke(): Promise<void> {
+    await this.authenticated("/api/companion/session/revoke", {
+      method: "POST",
+    });
+    this.clearCredentials();
+  }
+
   async result(
     actionId: string,
     status: "succeeded" | "failed" | "unknown",

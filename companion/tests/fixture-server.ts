@@ -10,6 +10,13 @@ export interface FixtureSendAttempt {
   platformTime: string;
 }
 
+export interface FixtureFlowSnapshot {
+  searchLoads: number;
+  detailLoads: number;
+  contactOpens: number;
+  conversationLoads: number;
+}
+
 interface BossFixtureOptions {
   productionSearchWithoutCapture?: boolean;
 }
@@ -63,6 +70,12 @@ export class BossFixtureServer {
 
   private readonly positions: Partial<Record<FixtureJob, string>> = {};
   private readonly attempts: FixtureSendAttempt[] = [];
+  private readonly flow: FixtureFlowSnapshot = {
+    searchLoads: 0,
+    detailLoads: 0,
+    contactOpens: 0,
+    conversationLoads: 0,
+  };
   private unknownNext = false;
   origin = "";
 
@@ -106,6 +119,10 @@ export class BossFixtureServer {
     return [...this.attempts];
   }
 
+  flowSnapshot(): FixtureFlowSnapshot {
+    return { ...this.flow };
+  }
+
   private async route(
     request: IncomingMessage,
     response: ServerResponse,
@@ -115,6 +132,14 @@ export class BossFixtureServer {
         request.url ?? "/",
         this.origin || "http://127.0.0.1",
       );
+      if (
+        request.method === "POST" &&
+        url.pathname === "/fixture/contact-opened"
+      ) {
+        this.flow.contactOpens += 1;
+        respond(response, 204, "text/plain", "");
+        return;
+      }
       if (request.method === "POST" && url.pathname === "/fixture/send") {
         const body = await jsonBody(request);
         const job = body.job;
@@ -271,6 +296,7 @@ export class BossFixtureServer {
         return;
       }
       if (url.pathname === "/web/geek/jobs") {
+        this.flow.searchLoads += 1;
         respond(
           response,
           200,
@@ -291,6 +317,7 @@ export class BossFixtureServer {
         return;
       }
       if (url.pathname.startsWith("/job_detail/")) {
+        this.flow.detailLoads += 1;
         const job = url.pathname.includes("followup") ? "followup" : "primary";
         respond(
           response,
@@ -311,6 +338,7 @@ export class BossFixtureServer {
         url.pathname.includes("synthetic-thread-primary") ||
         url.pathname.includes("synthetic-thread-followup")
       ) {
+        this.flow.conversationLoads += 1;
         const job =
           url.searchParams.get("job") === "followup" ||
           url.pathname.includes("followup")
@@ -420,7 +448,10 @@ export class BossFixtureServer {
           if (response.ok) location.href = '/web/chat/index?job=${job}';
           else setTimeout(waitForPosition, 50);
         };
-        document.querySelector('[data-jobpilot="contact"]').addEventListener('click', waitForPosition);`;
+        document.querySelector('[data-jobpilot="contact"]').addEventListener('click', () => {
+          void fetch('/fixture/contact-opened', { method: 'POST' });
+          void waitForPosition();
+        });`;
     return `<!doctype html><html><body>
       <main data-jobpilot="job-detail">
         <h1 data-field="title">${title}</h1>

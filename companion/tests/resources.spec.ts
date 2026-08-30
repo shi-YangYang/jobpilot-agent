@@ -44,6 +44,13 @@ describe("Companion local resource paths", () => {
         "src",
         "control.js",
       ),
+      bootstrapHtml: path.join(path.resolve(appRoot), "src", "bootstrap.html"),
+      bootstrapScript: path.join(
+        path.resolve(appRoot),
+        "dist",
+        "src",
+        "bootstrap.js",
+      ),
       preloadScript: path.join(
         path.resolve(appRoot),
         "dist",
@@ -84,7 +91,7 @@ describe("Companion local resource paths", () => {
     );
 
     expect(() => assertCompanionResourcePaths(resources, () => false)).toThrow(
-      "companion_required_resource_missing:control_html,control_script,preload_script",
+      "companion_required_resource_missing:control_html,control_script,bootstrap_html,bootstrap_script,preload_script",
     );
   });
 });

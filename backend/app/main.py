@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse, Response
 
 from app.automation.router import companion_router
 from app.automation.router import router as automation_router
-from app.automation.service import recover_expired_actions
+from app.automation.service import recover_expired_actions, validate_desktop_encryption_key
 from app.core.config import get_settings
 from app.core.database import database_ready, engine
 from app.core.errors import AppError, ErrorResponse, FieldError, app_error_handler
@@ -29,6 +29,11 @@ settings = get_settings()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
+    if settings.desktop_runtime_managed:
+        from app.core.database import SessionFactory
+
+        async with SessionFactory() as session:
+            await validate_desktop_encryption_key(session, settings)
     provider = create_provider(settings)
     worker = EvaluationWorker(settings, provider)
     app.state.worker = worker
@@ -47,7 +52,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
 
 app = FastAPI(
     title="JobPilot-Agent API",
-    version="0.2.0",
+    version="0.3.0",
     description="本地单用户岗位评估与受控求职自动化 API",
     lifespan=lifespan,
 )

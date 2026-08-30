@@ -67,3 +67,4 @@ Plan、实施报告和验收记录必须引用相关需求与 AC。
 
 - [`spec-001-job-evaluation-mvp/spec.md`](spec-001-job-evaluation-mvp/spec.md)：`Implemented`，第 5 轮独立验收已签发 `PASS`。
 - [`spec-002-controlled-recruiting-automation/spec.md`](spec-002-controlled-recruiting-automation/spec.md)：`Implemented`，最终独立验收已签发 `PASS`；G1～G4、真实只读 G5 和单动作真实 Smoke G6 均有有效证据，Windows 候选仍为 unsigned。
+- [`spec-003-unified-desktop-experience/spec.md`](spec-003-unified-desktop-experience/spec.md)：`Implemented`，统一 Electron/Web 使用入口、自动管理 Docker 核心并清理正式界面的测试性控件；最终 packaged G4 已覆盖 7 次 Electron 启动与 11 个合成场景并通过，真实 BOSS 写入为 0。

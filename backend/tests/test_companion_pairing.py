@@ -1,13 +1,19 @@
 from __future__ import annotations
 
+import base64
+from uuid import uuid4
+
 import pytest
 from httpx import AsyncClient, Response
 from sqlalchemy import func, select
 
+from app.automation.crypto import EncryptionService
+from app.automation.service import get_or_create_settings, validate_desktop_encryption_key
 from app.core.config import Settings, get_settings
 from app.core.database import SessionFactory
+from app.core.errors import AppError
 from app.main import app
-from app.models import CompanionCredential
+from app.models import AutomationAction, CompanionCredential
 
 pytestmark = pytest.mark.anyio
 
@@ -82,3 +88,100 @@ async def test_missing_key_does_not_consume_pairing_code(client: AsyncClient) ->
     finally:
         app.dependency_overrides.pop(get_settings, None)
     assert retried.status_code == 200
+
+
+async def test_manual_pairing_is_disabled_by_default(client: AsyncClient) -> None:
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        automation_master_key="am9icGlsb3Qtc3BlYzAwMi10ZXN0LWtleS0wMDAwMDA=",
+        manual_pairing_enabled=False,
+    )
+    try:
+        code = await client.post("/api/companion/pairing/code")
+        exchange_response = await exchange(client, "123456", "disabled-pairing-device")
+    finally:
+        app.dependency_overrides.pop(get_settings, None)
+    assert code.status_code == 404
+    assert code.json()["code"] == "manual_pairing_disabled"
+    assert exchange_response.status_code == 404
+
+
+async def test_revoke_current_session_is_idempotent_for_persisted_state(
+    client: AsyncClient,
+) -> None:
+    token = await exchange(client, await create_code(client), "revoke-regression-device")
+    assert token.status_code == 200
+    headers = {"Authorization": f"Bearer {token.json()['access_token']}"}
+    revoked = await client.post("/api/companion/session/revoke", headers=headers)
+    assert revoked.status_code == 204
+    repeated = await client.post("/api/companion/session/revoke", headers=headers)
+    assert repeated.status_code == 204
+    denied = await client.get("/api/companion/readiness", headers=headers)
+    assert denied.status_code == 401
+    refresh = await client.post(
+        "/api/companion/pairing/refresh",
+        json={
+            "refresh_token": token.json()["refresh_token"],
+            "device_id": "revoke-regression-device",
+        },
+    )
+    assert refresh.status_code == 401
+
+
+async def test_desktop_runtime_rejects_a_stored_key_fingerprint_mismatch(
+    client: AsyncClient,
+) -> None:
+    del client
+    async with SessionFactory() as session:
+        automation = await get_or_create_settings(session)
+        automation.encryption_key_fingerprint = "0" * 64
+        await session.commit()
+        with pytest.raises(AppError) as captured:
+            await validate_desktop_encryption_key(session, get_settings())
+    assert captured.value.code == "automation_key_mismatch"
+
+
+async def test_legacy_encrypted_action_is_verified_before_key_fingerprint_is_saved(
+    client: AsyncClient,
+) -> None:
+    del client
+    correct_settings = get_settings()
+    crypto = EncryptionService.from_settings(correct_settings)
+    action_id = uuid4()
+    encrypted = crypto.encrypt_json(
+        {"kind": "synthetic-upgrade-probe"},
+        record_id=action_id,
+        field="payload",
+    )
+    async with SessionFactory() as session:
+        automation = await get_or_create_settings(session)
+        session.add(
+            AutomationAction(
+                id=action_id,
+                kind="send_reply",
+                target_hmac="a" * 64,
+                idempotency_key="synthetic-upgrade-key-probe",
+                trigger_source="synthetic",
+                policy_snapshot={"version": 1},
+                payload_ciphertext=encrypted.ciphertext,
+                payload_nonce=encrypted.nonce,
+                key_version=encrypted.key_version,
+                status="planned",
+            )
+        )
+        await session.commit()
+
+        wrong_settings = Settings(
+            automation_master_key=base64.b64encode(b"x" * 32).decode(),
+            desktop_runtime_managed=True,
+        )
+        with pytest.raises(AppError) as captured:
+            await validate_desktop_encryption_key(session, wrong_settings)
+        assert captured.value.code == "automation_key_mismatch"
+        await session.refresh(automation)
+        assert automation.encryption_key_fingerprint is None
+
+        await validate_desktop_encryption_key(session, correct_settings)
+        await session.refresh(automation)
+        assert automation.encryption_key_fingerprint == crypto.identifier_hmac(
+            "desktop-runtime-encryption-key-v1"
+        )

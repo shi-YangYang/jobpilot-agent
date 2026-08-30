@@ -9,6 +9,11 @@ import PipelineView from '../views/PipelineView.vue'
 import PositionView from '../views/PositionView.vue'
 import ProfileView from '../views/ProfileView.vue'
 import StatsView from '../views/StatsView.vue'
+import DeveloperConnectorView from '../views/DeveloperConnectorView.vue'
+
+const developerRoutes = window.jobpilotDesktop?.developerMode
+  ? [{ path: '/developer/connector', component: DeveloperConnectorView }]
+  : []
 
 export const router = createRouter({
   history: createWebHistory(),
@@ -22,5 +27,6 @@ export const router = createRouter({
     { path: '/automation/calendar', component: CalendarView },
     { path: '/automation/notifications', component: NotificationView },
     { path: '/automation/stats', component: StatsView },
+    ...developerRoutes,
   ],
 })

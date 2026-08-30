@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     automation_master_key: str = ""
     companion_token_ttl_seconds: int = Field(default=900, ge=60, le=3600)
     companion_refresh_ttl_days: int = Field(default=30, ge=1, le=90)
+    manual_pairing_enabled: bool = False
+    desktop_runtime_managed: bool = False
     automation_max_evaluations: int = Field(default=50, ge=1, le=50)
     automation_max_contacts: int = Field(default=20, ge=1, le=20)
     boss_connector_compatible: bool = True

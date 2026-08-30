@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>JobPilot</title>
+    <style>
+      :root {
+        font-family: "Microsoft YaHei", sans-serif;
+        color: #e2e8f0;
+        background: #08111f;
+      }
+      body {
+        min-height: 100vh;
+        margin: 0;
+        display: grid;
+        place-items: center;
+      }
+      main {
+        width: min(620px, calc(100vw - 48px));
+        padding: 36px;
+        border: 1px solid #24364e;
+        border-radius: 18px;
+        background: #0f1d30;
+        box-shadow: 0 24px 80px #0008;
+      }
+      .eyebrow {
+        color: #67e8f9;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+      }
+      h1 {
+        margin: 8px 0;
+        font-size: 34px;
+      }
+      #message {
+        color: #b8c6d9;
+        line-height: 1.7;
+      }
+      #phase {
+        display: inline-block;
+        margin-top: 18px;
+        padding: 8px 12px;
+        border-radius: 999px;
+        background: #172a44;
+        color: #bfdbfe;
+      }
+      .actions {
+        display: flex;
+        gap: 12px;
+        margin-top: 24px;
+        flex-wrap: wrap;
+      }
+      button {
+        min-height: 40px;
+        padding: 0 18px;
+        border: 0;
+        border-radius: 8px;
+        cursor: pointer;
+        color: white;
+        background: #2563eb;
+        font-weight: 700;
+      }
+      button.secondary {
+        background: #334155;
+      }
+      #developer {
+        display: none;
+        margin-top: 24px;
+        color: #fde68a;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="eyebrow">JOBPILOT DESKTOP</div>
+      <h1>正在准备你的工作空间</h1>
+      <p id="message">正在初始化桌面服务…</p>
+      <span id="phase">初始化</span>
+      <div class="actions">
+        <button id="retry" hidden>重试</button>
+        <button id="import-config" hidden>导入现有 JobPilot 配置</button>
+        <button id="diagnostics" class="secondary" hidden>打开诊断</button>
+        <button id="quit" class="secondary">退出 JobPilot</button>
+      </div>
+      <p id="developer">开发者模式已启用；只读诊断不会扩大写操作权限。</p>
+    </main>
+    <script src="../dist/src/bootstrap.js"></script>
+  </body>
+</html>

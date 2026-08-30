@@ -5,6 +5,8 @@ export interface CompanionResourcePaths {
   appRoot: string;
   controlHtml: string;
   controlScript: string;
+  bootstrapHtml: string;
+  bootstrapScript: string;
   preloadScript: string;
 }
 
@@ -18,6 +20,8 @@ export function resolveCompanionResourcePaths(
     appRoot: resolvedAppRoot,
     controlHtml: path.join(resolvedAppRoot, "src", "control.html"),
     controlScript: path.join(resolvedAppRoot, "dist", "src", "control.js"),
+    bootstrapHtml: path.join(resolvedAppRoot, "src", "bootstrap.html"),
+    bootstrapScript: path.join(resolvedAppRoot, "dist", "src", "bootstrap.js"),
     preloadScript: path.join(resolvedAppRoot, "dist", "src", "preload.js"),
   };
 }
@@ -29,6 +33,8 @@ export function assertCompanionResourcePaths(
   const requiredResources: ReadonlyArray<readonly [string, string]> = [
     ["control_html", resources.controlHtml],
     ["control_script", resources.controlScript],
+    ["bootstrap_html", resources.bootstrapHtml],
+    ["bootstrap_script", resources.bootstrapScript],
     ["preload_script", resources.preloadScript],
   ];
   const missing = requiredResources

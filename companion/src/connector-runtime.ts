@@ -29,6 +29,7 @@ type ActionPayload = NonNullable<ActionCommand["payload"]>;
 
 export class ConnectorPageScheduler {
   private busy = false;
+  private readonly idleWaiters = new Set<() => void>();
 
   async tryRun<T>(task: () => Promise<T>): Promise<
     | { ran: false }
@@ -43,7 +44,14 @@ export class ConnectorPageScheduler {
       return { ran: true, value: await task() };
     } finally {
       this.busy = false;
+      for (const resolve of this.idleWaiters) resolve();
+      this.idleWaiters.clear();
     }
+  }
+
+  async waitForIdle(): Promise<void> {
+    if (!this.busy) return;
+    await new Promise<void>((resolve) => this.idleWaiters.add(resolve));
   }
 }
 

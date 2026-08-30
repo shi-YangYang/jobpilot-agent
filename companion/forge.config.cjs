@@ -1,4 +1,12 @@
+const { copyFileSync, mkdirSync } = require("node:fs");
+const path = require("node:path");
+
 const configuredElectronZipDir = process.env.JOBPILOT_ELECTRON_ZIP_DIR;
+const runtimeResources = [
+  ["../compose.desktop.yaml", "compose.desktop.yaml"],
+  ["../runtime-manifest.json", "runtime-manifest.json"],
+  ["../.env.desktop.example", ".env.desktop.example"],
+];
 
 module.exports = {
   packagerConfig: {
@@ -22,6 +30,20 @@ module.exports = {
       ? { electronZipDir: configuredElectronZipDir }
       : {}),
   },
+  hooks: {
+    postPackage: async (_forgeConfig, packageResult) => {
+      for (const outputPath of packageResult.outputPaths) {
+        const targetDirectory = path.join(outputPath, "resources", "runtime");
+        mkdirSync(targetDirectory, { recursive: true });
+        for (const [source, target] of runtimeResources) {
+          copyFileSync(
+            path.resolve(__dirname, source),
+            path.join(targetDirectory, target),
+          );
+        }
+      }
+    },
+  },
   rebuildConfig: {},
   makers: [
     {
@@ -29,8 +51,7 @@ module.exports = {
       config: {
         name: "JobPilotCompanion",
         authors: "JobPilot-Agent contributors",
-        description:
-          "JobPilot controlled recruiting automation companion (unsigned)",
+        description: "JobPilot unified desktop application (unsigned)",
       },
     },
   ],

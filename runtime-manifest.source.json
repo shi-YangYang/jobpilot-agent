@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "app_version": "0.3.0",
+  "compose_project": "jobpilot",
+  "compose_file": "compose.yaml",
+  "environment_template": ".env.desktop.example",
+  "frontend_origin": "http://127.0.0.1:8080",
+  "required_services": ["db", "backend", "frontend"],
+  "backend_image": "jobpilot-backend:0.3.0",
+  "frontend_image": "jobpilot-frontend:0.3.0",
+  "image_tag": "0.3.0"
+}

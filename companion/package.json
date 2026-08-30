@@ -1,8 +1,8 @@
 {
   "name": "jobpilot-companion",
   "productName": "JobPilot Companion",
-  "version": "0.2.0",
-  "description": "Windows companion for controlled visible-browser recruiting automation",
+  "version": "0.3.0",
+  "description": "JobPilot unified Windows desktop experience",
   "author": "JobPilot-Agent contributors",
   "license": "MIT",
   "private": true,

@@ -4,12 +4,12 @@
 
 | 字段 | 当前值 |
 | --- | --- |
-| 最后更新 | 2026-08-26 |
-| 项目阶段 | V0.2 / Spec 002 已实现并通过独立验收 |
-| 代码状态 | Spec 001 与 Spec 002 均已实现；Spec 002 最终验收 `PASS`，具体提交状态以 Git 为准 |
+| 最后更新 | 2026-08-30 |
+| 项目阶段 | V0.3 / Spec 003 已实现并通过最终验收 |
+| 代码状态 | Spec 001、Spec 002、Spec 003 均已实现；Spec 003 最终 packaged G4 `PASS`，具体提交状态以 Git 为准 |
 | Git 仓库 | `origin = git@github.com:shi-YangYang/jobpilot-agent.git`，默认分支 `main` |
-| 当前 Spec | `/specs/spec-002-controlled-recruiting-automation/spec.md` |
-| 当前任务 | Spec 002 已收口；下一项用户决策为 Windows 代码签名或后续 Spec |
+| 当前 Spec | `/specs/spec-003-unified-desktop-experience/spec.md` |
+| 当前任务 | Spec 003 已收口：角色化 G0、Preload/Session 安全取证、失败容器收口和开发者页定位器均修复；最终固定组合 G4 运行一次并 `PASS`，7 packaged executions / 11 scenarios / fixture writes 3 / real writes 0 |
 | 当前协调运行时 | Codex 下的 GPT |
 | 备用协调运行时 | OpenCode 下的 DeepSeek |
 
@@ -19,6 +19,7 @@
 - 通用 OpenAI-compatible Provider 已支持能力感知的 JSON Schema、JSON Object 和提示词降级，并以 Pydantic 作为统一结构化输出门禁；
 - Spec 002 已实现 Docker 业务核心、Vue 产品界面、Windows Electron Companion、BOSS Connector、Pipeline、项目内日历、通知、加密沟通、审批、跟进和紧急停止；
 - Spec 002 最终独立验收于 2026-08-26 签发 `PASS`：Backend、Frontend、Companion G1/G2，Contract/Build G3，packaged Electron G4，真实只读 G5 和单动作真实 G6 均有有效证据；
+- Spec 003 于 2026-08-30 完成统一桌面入口、Docker 核心自动管理、BOSS 独立窗口、开发者模式隔离、首次引导、托盘生命周期和旧数据升级；最终 packaged G4 以合成数据完成 7 次 Electron 启动和 11 个场景，真实 BOSS 写入为 0；
 - G4 最终墙钟 71.99s，实际启动 packaged 候选并执行 Electron E2E 恰为一次；真实 G5/G6 保存证据未变，最终验收真实动作和消息新增均为 0；
 - Windows package 仍为 unsigned；正式公开分发前需要代码签名决策和新的发布候选验收；
 - 2026-08-26 已将 Spec 002 的 49 份中间交接、返工和真实验证 Markdown 合并进最终实施/验收记录，并清理约 2.14 GiB 工作区可再生产物、四个未使用的 Spec 002 验收镜像以及约 454.5 MiB Docker 依赖缓存卷；`.env`、固定 Node 工具链、备份、PostgreSQL 数据卷和主项目镜像均保留；
@@ -39,14 +40,18 @@
 | 测试隔离 | Backend 破坏性测试必须带隔离 Compose project 标记；dev/runtime 镜像使用不同显式 tag；主数据库不得作为测试数据库 |
 | Connector | 生产适配不依赖 Fixture 专用属性；Origin、路径、结构、身份或结果不确定时进入 `incompatible`/失败关闭 |
 | 发布 | Windows 11 x64 是 Spec 002 交付平台；当前安装包未签名，macOS/Linux 不在本 Spec 承诺内 |
+| 简单返工 | 用户已明确：不改变产品行为的简单测试/harness/文档缺陷由协调 Agent 直接修复和风险驱动验证，不再创建子 Agent；产品行为或安全边界变化仍遵循完整 SDD |
 
 ## 事实来源
 
-- 当前需求与状态：`/specs/spec-002-controlled-recruiting-automation/spec.md`；
-- 技术计划与验证入口：`/specs/spec-002-controlled-recruiting-automation/plan.md`；
+- 当前需求与状态：`/specs/spec-003-unified-desktop-experience/spec.md`；
+- 已实现自动化边界：`/specs/spec-002-controlled-recruiting-automation/spec.md`；
+- 当前技术计划与验证入口：`/specs/spec-003-unified-desktop-experience/plan.md`；
+- 当前最终实现与验收：`/specs/spec-003-unified-desktop-experience/implementation-report.md`、`acceptance.md`；
+- Spec 002 技术计划：`/specs/spec-002-controlled-recruiting-automation/plan.md`；
 - 最终实现摘要：`/specs/spec-002-controlled-recruiting-automation/implementation-report.md`；
 - 最终独立验收、逐项映射和压缩返工历史：`/specs/spec-002-controlled-recruiting-automation/acceptance.md`；
-- 长期决策：`/.ai/decisions/DEC-001`～`DEC-016` 和 `/.ai/decisions/README.md`；
+- 长期决策：`/.ai/decisions/DEC-001`～`DEC-017` 和 `/.ai/decisions/README.md`；
 - 跨功能边界：`/constitution/mission.md`、`roadmap.md`、`tech-stack.md`。
 
 不得以对话记忆、已删除的中间报告或旧构建产物覆盖上述事实来源。

@@ -24,41 +24,41 @@ jobs:
 
       - name: Build development toolchain and start PostgreSQL
         run: |
-          docker compose --project-name jobpilot-ci -f compose.yaml -f compose.spec002.yaml build backend frontend
-          docker compose --project-name jobpilot-ci -f compose.yaml -f compose.spec002.yaml up -d --wait db
+          docker compose --project-name jobpilot-spec003-ci -f compose.yaml -f compose.spec003.yaml build backend frontend
+          docker compose --project-name jobpilot-spec003-ci -f compose.yaml -f compose.spec003.yaml up -d --wait db
 
       - name: Backend format, lint and types
         run: |
-          docker compose --project-name jobpilot-ci -f compose.yaml -f compose.spec002.yaml run --rm --no-deps backend uv run ruff format --check .
-          docker compose --project-name jobpilot-ci -f compose.yaml -f compose.spec002.yaml run --rm --no-deps backend uv run ruff check .
-          docker compose --project-name jobpilot-ci -f compose.yaml -f compose.spec002.yaml run --rm --no-deps backend uv run pyright
+          docker compose --project-name jobpilot-spec003-ci -f compose.yaml -f compose.spec003.yaml run --rm --no-deps backend uv run ruff format --check .
+          docker compose --project-name jobpilot-spec003-ci -f compose.yaml -f compose.spec003.yaml run --rm --no-deps backend uv run ruff check .
+          docker compose --project-name jobpilot-spec003-ci -f compose.yaml -f compose.spec003.yaml run --rm --no-deps backend uv run pyright
 
       - name: Backend unit and PostgreSQL integration tests
-        run: docker compose --project-name jobpilot-ci -f compose.yaml -f compose.spec002.yaml run --rm --no-deps backend uv run pytest
+        run: docker compose --project-name jobpilot-spec003-ci -f compose.yaml -f compose.spec003.yaml run --rm --no-deps backend uv run pytest
 
       - name: Frontend format, lint, types and tests
         run: |
-          docker compose --project-name jobpilot-ci -f compose.yaml -f compose.spec002.yaml run --rm --no-deps frontend pnpm format
-          docker compose --project-name jobpilot-ci -f compose.yaml -f compose.spec002.yaml run --rm --no-deps frontend pnpm lint
-          docker compose --project-name jobpilot-ci -f compose.yaml -f compose.spec002.yaml run --rm --no-deps frontend pnpm typecheck
-          docker compose --project-name jobpilot-ci -f compose.yaml -f compose.spec002.yaml run --rm --no-deps frontend pnpm test
+          docker compose --project-name jobpilot-spec003-ci -f compose.yaml -f compose.spec003.yaml run --rm --no-deps frontend pnpm format
+          docker compose --project-name jobpilot-spec003-ci -f compose.yaml -f compose.spec003.yaml run --rm --no-deps frontend pnpm lint
+          docker compose --project-name jobpilot-spec003-ci -f compose.yaml -f compose.spec003.yaml run --rm --no-deps frontend pnpm typecheck
+          docker compose --project-name jobpilot-spec003-ci -f compose.yaml -f compose.spec003.yaml run --rm --no-deps frontend pnpm test
 
       - name: Verify OpenAPI and generated TypeScript drift
         run: |
-          docker compose --project-name jobpilot-ci -f compose.yaml -f compose.spec002.yaml run --rm --no-deps backend uv run python -m scripts.export_openapi
-          docker compose --project-name jobpilot-ci -f compose.yaml -f compose.spec002.yaml run --rm --no-deps frontend pnpm openapi:generate
+          docker compose --project-name jobpilot-spec003-ci -f compose.yaml -f compose.spec003.yaml run --rm --no-deps backend uv run python -m scripts.export_openapi
+          docker compose --project-name jobpilot-spec003-ci -f compose.yaml -f compose.spec003.yaml run --rm --no-deps frontend pnpm openapi:generate
           git diff --exit-code -- frontend/openapi.json frontend/src/api/schema.d.ts
 
       - name: Build production images
-        run: docker compose --project-name jobpilot-ci-production -f compose.yaml build
+        run: docker compose --project-name jobpilot-spec003-ci-production -f compose.yaml build
 
       - name: Start production stack
         run: |
-          docker compose --project-name jobpilot-ci -f compose.yaml -f compose.spec002.yaml down -v
-          docker compose --project-name jobpilot-ci-production -f compose.yaml up -d --wait
+          docker compose --project-name jobpilot-spec003-ci -f compose.yaml -f compose.spec003.yaml down -v
+          docker compose --project-name jobpilot-spec003-ci-production -f compose.yaml up -d --wait
 
       - name: Playwright full-stack acceptance path
-        run: docker compose --project-name jobpilot-ci-production -f compose.yaml --profile test run --rm e2e
+        run: docker compose --project-name jobpilot-spec003-ci-production -f compose.yaml --profile test run --rm e2e
 
       - name: Upload Playwright artifacts
         if: failure()
@@ -70,13 +70,13 @@ jobs:
 
       - name: Show container logs
         if: failure()
-        run: docker compose --project-name jobpilot-ci-production -f compose.yaml logs --no-color
+        run: docker compose --project-name jobpilot-spec003-ci-production -f compose.yaml logs --no-color
 
       - name: Stop containers
         if: always()
         run: |
-          docker compose --project-name jobpilot-ci -f compose.yaml -f compose.spec002.yaml down -v --remove-orphans
-          docker compose --project-name jobpilot-ci-production -f compose.yaml down -v --remove-orphans
+          docker compose --project-name jobpilot-spec003-ci -f compose.yaml -f compose.spec003.yaml down -v --remove-orphans
+          docker compose --project-name jobpilot-spec003-ci-production -f compose.yaml down -v --remove-orphans
 
   companion-windows:
     runs-on: windows-latest
@@ -138,6 +138,15 @@ jobs:
             $hash = Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256
             "$($hash.Hash.ToLowerInvariant())  $($_.FullName.Substring($PWD.Path.Length + 1).Replace('\', '/'))"
           } | Set-Content -LiteralPath out/SHA256SUMS.txt -Encoding utf8
+
+      - name: Verify packaged desktop runtime resources
+        working-directory: companion
+        shell: pwsh
+        run: |
+          $runtime = 'out/JobPilotCompanion-win32-x64/resources/runtime'
+          @('compose.desktop.yaml', 'runtime-manifest.json', '.env.desktop.example') | ForEach-Object {
+            if (-not (Test-Path -LiteralPath (Join-Path $runtime $_))) { throw "missing runtime resource: $_" }
+          }
 
       - name: Upload unsigned Companion artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

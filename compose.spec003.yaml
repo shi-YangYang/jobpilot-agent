@@ -1,0 +1,51 @@
+name: jobpilot-spec003
+
+services:
+  backend:
+    image: jobpilot-spec003-backend-dev:latest
+    build:
+      target: dev
+    environment:
+      AUTOMATION_MASTER_KEY: am9icGlsb3Qtc3BlYzAwMy10ZXN0LWtleS0wMDAwMDA=
+      MANUAL_PAIRING_ENABLED: "true"
+      LLM_PROVIDER: fake
+      LLM_API_KEY: ""
+      LLM_BASE_URL: https://provider.invalid
+      JOB_WORKER_CONCURRENCY: "1"
+      JOB_POLL_INTERVAL_SECONDS: "0.05"
+      JOBPILOT_TEST_DATABASE_SCOPE: isolated_compose_project
+      UV_NO_DEV: "false"
+    entrypoint:
+      - /bin/sh
+      - -eu
+      - -c
+      - |
+        uv sync --frozen --dev
+        exec /app/entrypoint.sh "$@"
+      - --
+    volumes:
+      - ./backend:/app
+      - ./frontend:/frontend
+      - spec003_backend_venv:/app/.venv
+
+  frontend:
+    image: jobpilot-spec003-frontend-dev:latest
+    build:
+      target: dev
+    environment:
+      CI: "true"
+    entrypoint:
+      - /bin/sh
+      - -eu
+      - -c
+      - |
+        corepack pnpm install --frozen-lockfile --store-dir /tmp/pnpm-store
+        exec "$@"
+      - --
+    volumes:
+      - ./frontend:/app
+      - spec003_frontend_node_modules:/app/node_modules
+
+volumes:
+  spec003_backend_venv:
+  spec003_frontend_node_modules:

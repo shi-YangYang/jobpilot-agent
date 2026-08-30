@@ -181,6 +181,7 @@ class AutomationSettings(Base):
     run_action_limit: Mapped[int] = mapped_column(Integer, default=20)
     run_duration_seconds: Mapped[int] = mapped_column(Integer, default=1800)
     policy_version: Mapped[int] = mapped_column(Integer, default=1)
+    encryption_key_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, onupdate=utc_now

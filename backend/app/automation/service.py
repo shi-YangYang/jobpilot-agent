@@ -136,6 +136,108 @@ async def get_or_create_settings(session: AsyncSession) -> AutomationSettings:
     return row
 
 
+async def validate_desktop_encryption_key(session: AsyncSession, settings: Settings) -> None:
+    crypto = EncryptionService.from_settings(settings)
+    row = await get_or_create_settings(session)
+    fingerprint = crypto.identifier_hmac("desktop-runtime-encryption-key-v1")
+    if row.encryption_key_fingerprint is not None:
+        if row.encryption_key_fingerprint != fingerprint:
+            raise AppError(
+                503,
+                "automation_key_mismatch",
+                "当前加密密钥与既有数据不匹配；已停止启动以保护历史数据。",
+            )
+        await session.commit()
+        return
+    probes: list[tuple[Any, str, str, str, int]] = []
+    job_version = await session.scalar(select(JobVersion).limit(1))
+    if job_version is not None:
+        probes.append(
+            (
+                job_version.id,
+                job_version.ciphertext,
+                job_version.nonce,
+                "jd",
+                job_version.key_version,
+            )
+        )
+    platform_position = await session.scalar(select(PlatformPosition).limit(1))
+    if platform_position is not None:
+        probes.append(
+            (
+                platform_position.id,
+                platform_position.encrypted_external_id,
+                platform_position.external_id_nonce,
+                "external_id",
+                platform_position.key_version,
+            )
+        )
+    conversation = await session.scalar(select(Conversation).limit(1))
+    if conversation is not None:
+        probes.append(
+            (
+                conversation.id,
+                conversation.encrypted_thread_id,
+                conversation.thread_nonce,
+                "thread_id",
+                conversation.key_version,
+            )
+        )
+    message = await session.scalar(select(ConversationMessage).limit(1))
+    if message is not None:
+        probes.append((message.id, message.ciphertext, message.nonce, "body", message.key_version))
+    action = await session.scalar(select(AutomationAction).limit(1))
+    if action is not None:
+        probes.append(
+            (
+                action.id,
+                action.payload_ciphertext,
+                action.payload_nonce,
+                "payload",
+                action.key_version,
+            )
+        )
+    approval = await session.scalar(select(ApprovalItem).limit(1))
+    if approval is not None:
+        probes.append(
+            (
+                approval.id,
+                approval.summary_ciphertext,
+                approval.summary_nonce,
+                "summary",
+                approval.key_version,
+            )
+        )
+    calendar = await session.scalar(select(CalendarEvent).limit(1))
+    if calendar is not None:
+        probes.append(
+            (
+                calendar.id,
+                calendar.details_ciphertext,
+                calendar.nonce,
+                "details",
+                calendar.key_version,
+            )
+        )
+    try:
+        for record_id, ciphertext, nonce, field, key_version in probes:
+            crypto.decrypt(
+                ciphertext,
+                nonce,
+                record_id=record_id,
+                field=field,
+                key_version=key_version,
+            )
+    except AppError as error:
+        raise AppError(
+            503,
+            "automation_key_mismatch",
+            "当前加密密钥与既有数据不匹配；已停止启动以保护历史数据。",
+        ) from error
+    row.encryption_key_fingerprint = fingerprint
+    await session.commit()
+
+
 async def readiness(
     session: AsyncSession, settings: Settings, row: AutomationSettings | None = None
 ) -> tuple[bool, list[str]]:

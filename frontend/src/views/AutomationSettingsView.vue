@@ -8,13 +8,15 @@ import {
   type MessageTemplate,
   type SearchTask,
 } from '../api/automation'
+import { useDesktop } from '../desktop'
 
 const loading = ref(true)
 const settings = ref<AutomationSettings | null>(null)
 const tasks = ref<SearchTask[]>([])
 const templates = ref<MessageTemplate[]>([])
 const connectorStatus = ref<Record<string, unknown>>({})
-const pairingCode = ref('')
+const desktop = useDesktop()
+const autostart = ref(false)
 
 const form = reactive({
   risk_acknowledged: false,
@@ -223,7 +225,12 @@ async function emergencyStop() {
     type: 'warning',
     confirmButtonText: '立即停止',
   })
-  fillSettings(await automationApi.emergencyStop())
+  if (desktop.available) {
+    await desktop.emergencyStop()
+    fillSettings(await automationApi.settings())
+  } else {
+    fillSettings(await automationApi.emergencyStop())
+  }
   ElMessage.warning('自动化已紧急停止')
 }
 
@@ -232,12 +239,19 @@ async function runNow(task: SearchTask) {
   ElMessage.success('已创建立即运行批次')
 }
 
-async function createPairingCode() {
-  const result = await automationApi.pairingCode()
-  pairingCode.value = result.code
+async function loadAutostart() {
+  autostart.value = (await desktop.getAutostart()) ?? false
 }
 
-onMounted(load)
+async function setAutostart(value: string | number | boolean) {
+  autostart.value = Boolean(value)
+  await desktop.setAutostart(autostart.value)
+}
+
+onMounted(() => {
+  void load()
+  if (desktop.available) void loadAutostart()
+})
 </script>
 
 <template>
@@ -435,12 +449,34 @@ onMounted(load)
     </div>
 
     <el-card>
-      <template #header><strong>Windows Companion 配对</strong></template>
-      <p class="muted">
-        配对码 5 分钟有效且只能使用一次。刷新凭证只由 Companion 的 safeStorage 保存。
+      <template #header><strong>桌面与 BOSS 工作区</strong></template>
+      <div class="status-grid">
+        <div>
+          <span>桌面服务</span>
+          <b>{{ desktop.state.value?.desktopConnected ? '已自动连接' : '连接中或需要恢复' }}</b>
+        </div>
+        <div>
+          <span>BOSS 工作区</span><b>{{ desktop.state.value?.bossWindowState ?? '未打开' }}</b>
+        </div>
+        <div>
+          <span>紧急停止</span
+          ><b>{{ desktop.state.value?.emergencyStopped ? '已生效' : '未触发' }}</b>
+        </div>
+      </div>
+      <div v-if="desktop.available" class="button-row desktop-actions">
+        <el-button @click="desktop.takeOverBoss">由我接管 BOSS</el-button>
+        <el-button type="warning" plain @click="desktop.clearBossSession"
+          >退出并清除 BOSS Session</el-button
+        >
+        <el-switch
+          :model-value="autostart"
+          active-text="Windows 登录后启动"
+          @change="setAutostart"
+        />
+      </div>
+      <p v-else class="muted">
+        当前为浏览器故障恢复模式；桌面工作区动作仅在 JobPilot 桌面应用中提供。
       </p>
-      <el-button @click="createPairingCode">创建配对码</el-button>
-      <strong v-if="pairingCode" class="pairing-code">{{ pairingCode }}</strong>
     </el-card>
   </section>
 </template>

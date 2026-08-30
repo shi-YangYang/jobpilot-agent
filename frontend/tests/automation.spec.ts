@@ -1,12 +1,49 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { http, HttpResponse } from 'msw'
-import { describe, expect, it } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { describe, expect, it, vi } from 'vitest'
 
+import App from '../src/App.vue'
 import AutomationSettingsView from '../src/views/AutomationSettingsView.vue'
 import CalendarView from '../src/views/CalendarView.vue'
 import ConversationView from '../src/views/ConversationView.vue'
 import PipelineView from '../src/views/PipelineView.vue'
 import { server } from './setup'
+
+const desktopActions = vi.hoisted(() => ({
+  retry: vi.fn(() => Promise.resolve()),
+  openBoss: vi.fn(() => Promise.resolve()),
+  takeOverBoss: vi.fn(() => Promise.resolve()),
+  clearBossSession: vi.fn(() => Promise.resolve()),
+  emergencyStop: vi.fn(() => Promise.resolve()),
+  getAutostart: vi.fn(() => Promise.resolve(false)),
+  setAutostart: vi.fn(() => Promise.resolve()),
+}))
+
+vi.mock('../src/desktop', async () => {
+  const { readonly, ref } = await import('vue')
+  const state = ref({
+    phase: 'ready',
+    backendReady: true,
+    desktopConnected: true,
+    connectorState: 'ready',
+    bossWindowState: 'ready',
+    emergencyStopped: false,
+    developerMode: false,
+    riskConfirmed: true,
+    errorCode: null,
+    safeMessage: null,
+    availableActions: [],
+    updatedAt: '2026-08-29T00:00:00Z',
+  })
+  return {
+    useDesktop: () => ({
+      available: true,
+      state: readonly(state),
+      ...desktopActions,
+    }),
+  }
+})
 
 const settings = {
   id: '00000000-0000-4000-8000-000000000100',
@@ -34,6 +71,15 @@ const settings = {
   configured: false,
   created_at: '2026-08-22T00:00:00Z',
   updated_at: '2026-08-22T00:00:00Z',
+}
+
+function buttonsWithExactAccessibleName(root: ParentNode, name: string): HTMLButtonElement[] {
+  return [...root.querySelectorAll<HTMLButtonElement>('button.el-button')].filter((button) => {
+    const accessibleName = (button.getAttribute('aria-label') ?? button.textContent ?? '')
+      .replace(/\s+/g, ' ')
+      .trim()
+    return accessibleName === name
+  })
 }
 
 describe('controlled automation UI', () => {
@@ -87,6 +133,91 @@ describe('controlled automation UI', () => {
     expect(wrapper.text()).toContain('单批时长上限')
     expect(wrapper.text()).toContain('保存编辑')
     expect(wrapper.text()).toContain('删除任务')
+    expect(wrapper.text()).toContain('桌面与 BOSS 工作区')
+    const settingsRoot = wrapper.element as HTMLElement
+    expect(buttonsWithExactAccessibleName(settingsRoot, '打开/返回 BOSS 工作区')).toHaveLength(0)
+    expect(buttonsWithExactAccessibleName(settingsRoot, '由我接管 BOSS')).toHaveLength(1)
+    expect(buttonsWithExactAccessibleName(settingsRoot, '退出并清除 BOSS Session')).toHaveLength(1)
+    expect(wrapper.text()).not.toContain('创建配对码')
+    expect(wrapper.text()).not.toContain('Windows Companion 配对')
+    expect(wrapper.text()).not.toContain('只读同步当前页')
+  })
+
+  it('keeps one exact BOSS workspace entry in the global shell on the settings route', async () => {
+    server.use(
+      http.get('http://localhost/api/automation/settings', () => HttpResponse.json(settings)),
+      http.get('http://localhost/api/automation/search-tasks', () =>
+        HttpResponse.json([
+          {
+            id: '00000000-0000-4000-8000-000000000099',
+            name: '合成后端岗位',
+            keywords: ['后端'],
+            city: '上海',
+            salary_min: 20000,
+            salary_max: 30000,
+            experience: '3-5年',
+            education: '本科',
+            excluded_companies: ['禁止公司'],
+            enabled: false,
+            version: 1,
+            last_run_at: null,
+            created_at: '2026-08-22T00:00:00Z',
+            updated_at: '2026-08-22T00:00:00Z',
+          },
+        ]),
+      ),
+      http.get('http://localhost/api/automation/templates', () => HttpResponse.json([])),
+      http.get('http://localhost/api/automation/connector-status', () =>
+        HttpResponse.json({
+          official: false,
+          version: 'boss-web-v2026.08',
+          state: 'disabled',
+          last_success_at: null,
+        }),
+      ),
+    )
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/', component: { template: '<div />' } },
+        { path: '/profile', component: { template: '<div />' } },
+        { path: '/automation/pipeline', component: { template: '<div />' } },
+        { path: '/automation/conversations', component: { template: '<div />' } },
+        { path: '/automation/calendar', component: { template: '<div />' } },
+        { path: '/automation/notifications', component: { template: '<div />' } },
+        { path: '/automation/stats', component: { template: '<div />' } },
+        { path: '/automation/settings', component: AutomationSettingsView },
+      ],
+    })
+    await router.push('/automation/settings')
+    await router.isReady()
+
+    const wrapper = mount(App, { global: { plugins: [router] } })
+    await flushPromises()
+
+    const shell = wrapper.element as HTMLElement
+    expect(shell.querySelectorAll('button.el-button')).toHaveLength(11)
+    expect(buttonsWithExactAccessibleName(shell, '打开/返回 BOSS 工作区')).toHaveLength(1)
+    const status = wrapper.get('[aria-label="桌面运行状态"]')
+    expect(
+      buttonsWithExactAccessibleName(status.element as HTMLElement, '打开/返回 BOSS 工作区'),
+    ).toHaveLength(1)
+    const settingsSurface = wrapper.get('main.main')
+    expect(
+      buttonsWithExactAccessibleName(
+        settingsSurface.element as HTMLElement,
+        '打开/返回 BOSS 工作区',
+      ),
+    ).toHaveLength(0)
+    expect(
+      buttonsWithExactAccessibleName(settingsSurface.element as HTMLElement, '由我接管 BOSS'),
+    ).toHaveLength(1)
+    expect(
+      buttonsWithExactAccessibleName(
+        settingsSurface.element as HTMLElement,
+        '退出并清除 BOSS Session',
+      ),
+    ).toHaveLength(1)
   })
 
   it('renders UTC calendar values in Asia/Shanghai and exposes all three modes', async () => {
