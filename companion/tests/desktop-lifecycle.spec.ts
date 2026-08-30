@@ -54,4 +54,20 @@ describe("desktop lifecycle", () => {
     expect(safeQuit).not.toContain("clearSession");
     expect(safeQuit).not.toMatch(/\bdown\b|\s-v\b/iu);
   });
+
+  it("removes the native application menu before creating desktop windows", () => {
+    const source = readFileSync(
+      path.resolve(__dirname, "..", "src", "main.ts"),
+      "utf8",
+    );
+    const removeApplicationMenu = source.indexOf(
+      "Menu.setApplicationMenu(null)",
+    );
+    const createProductWindow = source.indexOf(
+      "controlWindow = createControlWindow()",
+    );
+
+    expect(removeApplicationMenu).toBeGreaterThanOrEqual(0);
+    expect(createProductWindow).toBeGreaterThan(removeApplicationMenu);
+  });
 });

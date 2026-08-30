@@ -2153,6 +2153,7 @@ function createTray(): Tray {
 void app
   .whenReady()
   .then(() => {
+    Menu.setApplicationMenu(null);
     let runtimeSetupError: string | null = null;
     if (!ACCEPTANCE_MODE) {
       try {
