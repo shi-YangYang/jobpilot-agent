@@ -11,7 +11,7 @@ $ErrorActionPreference = 'Stop'
 $startedAt = Get-Date
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $candidate = (Resolve-Path -LiteralPath $CandidatePath).Path
-$expectedCandidateRoot = [System.IO.Path]::GetFullPath((Join-Path $repoRoot 'companion/out/JobPilotCompanion-win32-x64'))
+$expectedCandidateRoot = [System.IO.Path]::GetFullPath((Join-Path $repoRoot 'apps/desktop/out/JobPilotCompanion-win32-x64'))
 $candidateRoot = [System.IO.Path]::GetFullPath((Split-Path -Parent $candidate))
 $localNodeDirectory = Join-Path $repoRoot '.tools/node-v24.13.0-win-x64'
 $localCorepack = Join-Path $localNodeDirectory 'corepack.cmd'
@@ -21,7 +21,7 @@ if ($ProjectName -ne 'jobpilot-spec003-acceptance') {
     throw "Spec 003 G4 requires project 'jobpilot-spec003-acceptance'."
 }
 if ($candidateRoot -ne $expectedCandidateRoot -or [System.IO.Path]::GetFileName($candidate) -ne 'JobPilotCompanion.exe') {
-    throw 'CandidatePath must be the packaged Spec 003 executable under companion/out.'
+    throw 'CandidatePath must be the packaged Spec 003 executable under apps/desktop/out.'
 }
 if (Get-NetTCPConnection -LocalPort 8080 -State Listen -ErrorAction SilentlyContinue) {
     throw 'G4 requires port 8080 to be free; no existing process was modified.'
@@ -47,7 +47,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Versioned Frontend candidate image is missing.
 $env:JOBPILOT_DESKTOP_CANDIDATE = $candidate
 $env:JOBPILOT_DESKTOP_PROJECT = $ProjectName
 $env:JOBPILOT_DESKTOP_TEST_USER_DATA = $resolvedUserData
-$companion = Join-Path $repoRoot 'companion'
+$companion = Join-Path $repoRoot 'apps/desktop'
 $g4Passed = $false
 try {
     Push-Location $companion

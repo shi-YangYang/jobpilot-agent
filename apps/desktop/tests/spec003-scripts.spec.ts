@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-const repository = path.resolve(__dirname, "..", "..");
+const repository = path.resolve(__dirname, "..", "..", "..");
 
 function script(name: string): string {
   return readFileSync(path.join(repository, "scripts", name), "utf8");
@@ -79,11 +79,11 @@ describe("Spec 003 canonical script safety", () => {
       ...readdirSync(path.join(repository, "scripts"))
         .filter((name) => /spec003/iu.test(name))
         .map((name) => script(name)),
-      ...readdirSync(path.join(repository, "companion", "tests"))
+      ...readdirSync(path.join(repository, "apps", "desktop", "tests"))
         .filter((name) => /spec003/iu.test(name))
         .map((name) =>
           readFileSync(
-            path.join(repository, "companion", "tests", name),
+            path.join(repository, "apps", "desktop", "tests", name),
             "utf8",
           ),
         ),
@@ -145,7 +145,7 @@ describe("Spec 003 canonical script safety", () => {
   it("routes G4 only through the packaged synthetic desktop fixture", () => {
     const acceptance = script("accept-spec003.ps1");
     const desktopE2e = readFileSync(
-      path.join(repository, "companion", "tests", "desktop.e2e.ts"),
+      path.join(repository, "apps", "desktop", "tests", "desktop.e2e.ts"),
       "utf8",
     );
     expect(acceptance).toContain("tests/desktop.e2e.ts");
@@ -177,7 +177,7 @@ describe("Spec 003 canonical script safety", () => {
 
   it("owns all seven packaged processes and publishes evidence atomically", () => {
     const desktopE2e = readFileSync(
-      path.join(repository, "companion", "tests", "desktop.e2e.ts"),
+      path.join(repository, "apps", "desktop", "tests", "desktop.e2e.ts"),
       "utf8",
     );
 
@@ -200,7 +200,7 @@ describe("Spec 003 canonical script safety", () => {
     expect(desktopE2e).not.toMatch(/Target (?:page|closed)/iu);
     expect(
       readFileSync(
-        path.join(repository, "companion", "playwright.config.ts"),
+        path.join(repository, "apps", "desktop", "playwright.config.ts"),
         "utf8",
       ),
     ).not.toMatch(/\bretries\s*:/u);
@@ -217,13 +217,14 @@ describe("Spec 003 canonical script safety", () => {
 
   it("uses accessible control semantics instead of treating form values as text nodes", () => {
     const desktopE2e = readFileSync(
-      path.join(repository, "companion", "tests", "desktop.e2e.ts"),
+      path.join(repository, "apps", "desktop", "tests", "desktop.e2e.ts"),
       "utf8",
     );
     const automationSettings = readFileSync(
       path.join(
         repository,
-        "frontend",
+        "apps",
+        "web",
         "src",
         "views",
         "AutomationSettingsView.vue",
@@ -274,13 +275,14 @@ describe("Spec 003 canonical script safety", () => {
 
   it("pins the single formal BOSS workspace entry to the global Vue shell", () => {
     const app = readFileSync(
-      path.join(repository, "frontend", "src", "App.vue"),
+      path.join(repository, "apps", "web", "src", "App.vue"),
       "utf8",
     );
     const automationSettings = readFileSync(
       path.join(
         repository,
-        "frontend",
+        "apps",
+        "web",
         "src",
         "views",
         "AutomationSettingsView.vue",
@@ -288,14 +290,14 @@ describe("Spec 003 canonical script safety", () => {
       "utf8",
     );
     const frontendTests = readFileSync(
-      path.join(repository, "frontend", "tests", "automation.spec.ts"),
+      path.join(repository, "apps", "web", "tests", "automation.spec.ts"),
       "utf8",
     );
     const desktopE2e = readFileSync(
-      path.join(repository, "companion", "tests", "desktop.e2e.ts"),
+      path.join(repository, "apps", "desktop", "tests", "desktop.e2e.ts"),
       "utf8",
     );
-    const frontendSource = path.join(repository, "frontend", "src");
+    const frontendSource = path.join(repository, "apps", "web", "src");
     const formalVueSources = [
       { name: "App.vue", source: app },
       ...readdirSync(path.join(frontendSource, "views"))
@@ -334,7 +336,7 @@ describe("Spec 003 canonical script safety", () => {
   });
 
   it("observes packaged Session partitions through public identity and storage APIs", () => {
-    const companionTests = path.join(repository, "companion", "tests");
+    const companionTests = path.join(repository, "apps", "desktop", "tests");
     const securityProbeSources = readdirSync(companionTests)
       .filter((name) => name.endsWith(".ts"))
       .map((name) => ({
@@ -385,7 +387,7 @@ describe("Spec 003 canonical script safety", () => {
   });
 
   it("proves the packaged preload boundary without private preferences echo", () => {
-    const companionTests = path.join(repository, "companion", "tests");
+    const companionTests = path.join(repository, "apps", "desktop", "tests");
     const testSources = readdirSync(companionTests)
       .filter((name) => name.endsWith(".ts"))
       .map((name) => readFileSync(path.join(companionTests, name), "utf8"));

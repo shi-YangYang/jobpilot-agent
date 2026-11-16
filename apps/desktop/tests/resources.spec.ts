@@ -1,5 +1,12 @@
-import { existsSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+} from "node:fs";
 import { createRequire } from "node:module";
+import os from "node:os";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -8,10 +15,17 @@ import {
   assertCompanionResourcePaths,
   resolveCompanionResourcePaths,
 } from "../src/resources";
+import { loadRuntimeManifest } from "../src/runtime-manifest";
 
 type ForgeConfig = {
   packagerConfig: {
     ignore: RegExp[];
+  };
+  hooks: {
+    postPackage: (
+      config: unknown,
+      result: { outputPaths: string[] },
+    ) => Promise<void>;
   };
 };
 
@@ -20,6 +34,36 @@ const forgeConfig = createRequire(__filename)(
 ) as ForgeConfig;
 
 describe("Companion local resource paths", () => {
+  it("copies only the fixed runtime resources into each packaged output", async () => {
+    const output = mkdtempSync(
+      path.join(os.tmpdir(), "jobpilot-spec004-package-"),
+    );
+    try {
+      const outputPaths = [
+        path.join(output, "first"),
+        path.join(output, "second"),
+      ];
+      await forgeConfig.hooks.postPackage({}, { outputPaths });
+      for (const outputPath of outputPaths) {
+        const runtimeDirectory = path.join(outputPath, "resources", "runtime");
+        expect(readdirSync(runtimeDirectory).sort()).toEqual([
+          ".env.desktop.example",
+          "compose.desktop.yaml",
+          "runtime-manifest.json",
+        ]);
+        const runtime = loadRuntimeManifest(runtimeDirectory);
+        expect(runtime.manifest.compose_project).toBe("jobpilot");
+        for (const name of readdirSync(runtimeDirectory)) {
+          expect(readFileSync(path.join(runtimeDirectory, name))).toEqual(
+            readFileSync(path.resolve(__dirname, "..", "..", "..", name)),
+          );
+        }
+      }
+    } finally {
+      rmSync(output, { recursive: true, force: true });
+    }
+  });
+
   it.each([
     ["development", path.join(process.cwd(), "development root")],
     [

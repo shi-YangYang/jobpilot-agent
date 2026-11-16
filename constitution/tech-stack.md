@@ -75,7 +75,7 @@ flowchart LR
 | ORM | SQLAlchemy 2.0 | 使用 typed declarative mapping，不使用仍处于预发布状态的大版本 |
 | 迁移 | Alembic | 每次数据库 Schema 变化必须带迁移，不依赖启动时自动建表替代迁移 |
 | 数据库驱动 | asyncpg | FastAPI、LangGraph 和数据库访问保持端到端异步 |
-| 质量 | Ruff + Pyright | Ruff 负责格式、Lint 和 import；`backend/app` 使用 Pyright strict，迁移、测试和生成代码可按目录使用 standard |
+| 质量 | Ruff + Pyright | Ruff 负责格式、Lint 和 import；`apps/api/app` 使用 Pyright strict，迁移、测试和生成代码可按目录使用 standard |
 | API 测试 | pytest + AnyIO + HTTPX | 使用 `AsyncClient/ASGITransport`；集成测试连接真实 PostgreSQL |
 
 ### 异步边界

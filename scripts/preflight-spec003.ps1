@@ -143,23 +143,23 @@ try {
     Write-Check -Name 'Runtime Manifest' -Passed $false -Detail $_.Exception.Message
 }
 
-foreach ($context in @('backend', 'frontend', 'companion', 'tests/e2e')) {
+foreach ($context in @('apps/api', 'apps/web', 'apps/desktop', 'tests/e2e')) {
     $ignorePath = Join-Path $repoRoot "$context/.dockerignore"
     if (-not (Test-Path -LiteralPath $ignorePath)) {
         Write-Check -Name ".dockerignore $context" -Passed $false -Detail 'missing'
         continue
     }
     $ignore = Get-Content -LiteralPath $ignorePath -Raw
-    $requiredPattern = if ($context -eq 'backend') { '(?m)^\.venv\s*$' } else { '(?m)^node_modules\s*$' }
+    $requiredPattern = if ($context -eq 'apps/api') { '(?m)^\.venv\s*$' } else { '(?m)^node_modules\s*$' }
     Write-Check -Name ".dockerignore $context" -Passed ($ignore -match $requiredPattern) -Detail 'dependency and generated-output exclusions present'
 }
 
 $generatedDirectories = @(
     'tests/e2e/playwright-report',
     'tests/e2e/test-results',
-    'companion/out',
-    'companion/.vite',
-    'companion/test-results'
+    'apps/desktop/out',
+    'apps/desktop/.vite',
+    'apps/desktop/test-results'
 )
 $repoPrefix = [System.IO.Path]::GetFullPath($repoRoot + [System.IO.Path]::DirectorySeparatorChar)
 foreach ($relativePath in $generatedDirectories) {

@@ -24,8 +24,8 @@ services:
         exec /app/entrypoint.sh "$@"
       - --
     volumes:
-      - ./backend:/app
-      - ./frontend:/frontend
+      - ./apps/api:/app
+      - ./apps/web:/frontend
       - spec003_backend_venv:/app/.venv
 
   frontend:
@@ -43,7 +43,7 @@ services:
         exec "$@"
       - --
     volumes:
-      - ./frontend:/app
+      - ./apps/web:/app
       - spec003_frontend_node_modules:/app/node_modules
 
 volumes:

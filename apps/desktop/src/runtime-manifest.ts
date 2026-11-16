@@ -21,6 +21,16 @@ export interface ResolvedDesktopRuntime {
   environmentTemplatePath: string;
 }
 
+export function resolveRuntimeDirectory(
+  appRoot: string,
+  isPackaged: boolean,
+  resourcesPath: string,
+): string {
+  return isPackaged
+    ? path.join(resourcesPath, "runtime")
+    : path.resolve(appRoot, "..", "..");
+}
+
 const allowedKeys = new Set([
   "schema_version",
   "app_version",

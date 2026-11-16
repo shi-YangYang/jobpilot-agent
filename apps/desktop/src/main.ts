@@ -57,7 +57,10 @@ import {
   importRuntimeConfig,
   legacyRuntimeConfigCandidates,
 } from "./runtime-config";
-import { loadRuntimeManifest } from "./runtime-manifest";
+import {
+  loadRuntimeManifest,
+  resolveRuntimeDirectory,
+} from "./runtime-manifest";
 import {
   assertConnectorAccess,
   assertReadOnlyAccess,
@@ -2157,9 +2160,11 @@ void app
     let runtimeSetupError: string | null = null;
     if (!ACCEPTANCE_MODE) {
       try {
-        const runtimeDirectory = app.isPackaged
-          ? path.join(process.resourcesPath, "runtime")
-          : path.resolve(app.getAppPath(), "..");
+        const runtimeDirectory = resolveRuntimeDirectory(
+          app.getAppPath(),
+          app.isPackaged,
+          process.resourcesPath,
+        );
         configuredRuntime = loadRuntimeManifest(
           runtimeDirectory,
           app.isPackaged

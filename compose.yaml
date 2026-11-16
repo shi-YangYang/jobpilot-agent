@@ -20,7 +20,7 @@ services:
   backend:
     image: jobpilot-backend:0.3.0
     build:
-      context: ./backend
+      context: ./apps/api
       target: runtime
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://jobpilot:jobpilot_local_only@db:5432/jobpilot}
@@ -55,7 +55,7 @@ services:
   frontend:
     image: jobpilot-frontend:0.3.0
     build:
-      context: ./frontend
+      context: ./apps/web
       target: runtime
     ports:
       - "127.0.0.1:${JOBPILOT_PORT:-8080}:80"

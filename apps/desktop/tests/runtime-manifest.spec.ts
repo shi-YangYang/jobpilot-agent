@@ -1,6 +1,13 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
+
 import { describe, expect, it } from "vitest";
 
-import { parseRuntimeManifest } from "../src/runtime-manifest";
+import {
+  loadRuntimeManifest,
+  parseRuntimeManifest,
+  resolveRuntimeDirectory,
+} from "../src/runtime-manifest";
 
 const valid = {
   schema_version: 1,
@@ -16,6 +23,27 @@ const valid = {
 };
 
 describe("Runtime Manifest", () => {
+  it("loads source runtime resources from the repository above apps/desktop", () => {
+    const appRoot = path.resolve(__dirname, "..");
+    const directory = resolveRuntimeDirectory(appRoot, false, "/unused");
+    const runtime = loadRuntimeManifest(directory);
+    expect(directory).toBe(path.resolve(appRoot, "..", ".."));
+    expect(existsSync(runtime.composePath)).toBe(true);
+    expect(existsSync(runtime.environmentTemplatePath)).toBe(true);
+    expect(runtime.manifest.compose_project).toBe("jobpilot");
+  });
+
+  it("keeps packaged runtime independent of the source directory", () => {
+    const resources = path.resolve("Program Files", "JobPilot", "resources");
+    expect(
+      resolveRuntimeDirectory(
+        path.join(resources, "app.asar"),
+        true,
+        resources,
+      ),
+    ).toBe(path.join(resources, "runtime"));
+  });
+
   it("accepts the fixed loopback project and service allowlist", () => {
     expect(parseRuntimeManifest(valid).compose_project).toBe("jobpilot");
   });

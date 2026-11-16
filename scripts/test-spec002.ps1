@@ -262,7 +262,7 @@ switch ($Layer) {
     }
     'companion' {
         if ($Target -notin @('connector', 'all')) { throw 'companion target must be connector or all' }
-        $companion = Join-Path $repoRoot 'companion'
+        $companion = Join-Path $repoRoot 'apps/desktop'
         Invoke-Pnpm -ArgumentList @('install', '--frozen-lockfile') -WorkingDirectory $companion
         if ($Target -eq 'connector') {
             Invoke-Pnpm -ArgumentList @(
@@ -282,8 +282,8 @@ switch ($Layer) {
         Initialize-BackendTestRuntime
         Invoke-Compose -ArgumentList @('up', '-d', '--wait', 'db')
         Invoke-Compose -ArgumentList @('run', '--rm', '--no-deps', 'backend', 'uv', 'run', 'alembic', 'upgrade', 'head')
-        $openApiPath = Join-Path $repoRoot 'frontend/openapi.json'
-        $schemaPath = Join-Path $repoRoot 'frontend/src/api/schema.d.ts'
+        $openApiPath = Join-Path $repoRoot 'apps/web/openapi.json'
+        $schemaPath = Join-Path $repoRoot 'apps/web/src/api/schema.d.ts'
         $beforeOpenApi = (Get-FileHash -LiteralPath $openApiPath -Algorithm SHA256).Hash
         $beforeSchema = (Get-FileHash -LiteralPath $schemaPath -Algorithm SHA256).Hash
         Invoke-Compose -ArgumentList @('run', '--rm', '--no-deps', 'backend', 'uv', 'run', 'python', '-m', 'scripts.export_openapi')
@@ -293,7 +293,7 @@ switch ($Layer) {
         if ($beforeOpenApi -ne $afterOpenApi -or $beforeSchema -ne $afterSchema) {
             throw 'OpenAPI or generated TypeScript drift detected; generated files were refreshed.'
         }
-        Invoke-Pnpm -ArgumentList @('run', 'contract:check') -WorkingDirectory (Join-Path $repoRoot 'companion')
+        Invoke-Pnpm -ArgumentList @('run', 'contract:check') -WorkingDirectory (Join-Path $repoRoot 'apps/desktop')
     }
     'build' {
         if ($Target -ne 'all') { throw 'build target must be all' }
@@ -309,7 +309,7 @@ switch ($Layer) {
         Invoke-Compose -ComposeFiles $productionComposeFiles -ArgumentList @('build', 'backend', 'frontend')
         Get-ProductionImageSummary -Service backend
         Get-ProductionImageSummary -Service frontend
-        $companion = Join-Path $repoRoot 'companion'
+        $companion = Join-Path $repoRoot 'apps/desktop'
         $electronZipName = 'electron-v43.4.1-win32-x64.zip'
         $electronZipSha256 = 'C2EF9A5F65472C34D14BD3E67B7D14E66B0C01F124ABA45263D6A4232160E13A'
         $cacheRoots = @()

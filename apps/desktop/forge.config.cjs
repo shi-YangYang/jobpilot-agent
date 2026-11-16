@@ -3,9 +3,9 @@ const path = require("node:path");
 
 const configuredElectronZipDir = process.env.JOBPILOT_ELECTRON_ZIP_DIR;
 const runtimeResources = [
-  ["../compose.desktop.yaml", "compose.desktop.yaml"],
-  ["../runtime-manifest.json", "runtime-manifest.json"],
-  ["../.env.desktop.example", ".env.desktop.example"],
+  ["../../compose.desktop.yaml", "compose.desktop.yaml"],
+  ["../../runtime-manifest.json", "runtime-manifest.json"],
+  ["../../.env.desktop.example", ".env.desktop.example"],
 ];
 
 module.exports = {

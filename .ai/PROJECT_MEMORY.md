@@ -5,11 +5,11 @@
 | 字段 | 当前值 |
 | --- | --- |
 | 最后更新 | 2026-11-16 |
-| 项目阶段 | V0.3 / Spec 003 已实现并通过最终验收 |
-| 代码状态 | Spec 001、Spec 002、Spec 003 均已实现；Spec 003 最终 packaged G4 `PASS`，具体提交状态以 Git 为准 |
+| 项目阶段 | V0.3 已交付；Spec 004 目录重组已完成 |
+| 代码状态 | Spec 001～004 均已实现；Spec 004 独立验收 PASS，源码已迁入 apps/；具体提交状态以 Git 为准 |
 | Git 仓库 | `origin = git@github.com:shi-YangYang/jobpilot-agent.git`，默认分支 `main` |
-| 当前 Spec | `/specs/spec-003-unified-desktop-experience/spec.md` |
-| 当前任务 | Spec 003 已收口：角色化 G0、Preload/Session 安全取证、失败容器收口和开发者页定位器均修复；最终固定组合 G4 运行一次并 `PASS`，7 packaged executions / 11 scenarios / fixture writes 3 / real writes 0 |
+| 当前 Spec | `/specs/spec-004-repository-layout/spec.md`（Implemented） |
+| 当前任务 | Spec 004 已完成目录、配置与 README 迁移并独立验收 PASS；构建、契约、桌面路径和关键 Web 流程通过；本轮未实跑 Windows、PowerShell 或 CI runner |
 | 当前协调运行时 | Codex 下的 GPT |
 | 备用协调运行时 | OpenCode 下的 DeepSeek |
 
@@ -27,12 +27,15 @@
 
 - 2026-11-16 整理已有 Spec：三个目录均保留规格、计划、最终实施报告和验收记录；Spec 001 的 10 份旧交接/返工文档已合并，保留第 5 轮独立 PASS、后续 Provider 用户确认及单次真实 Smoke，30 样本 P95 仍未执行；Spec 003 的旧待验收表述已收口。本次仅文档整理，未重跑历史验收。
 
+- 2026-11-16 完成 Spec 004：backend/frontend/companion 迁入 apps/api、apps/web、apps/desktop；锁文件、契约、服务/数据卷及 Session 身份不变。独立验收 PASS，关键 Web 流程使用隔离生产栈和本机 Chromium；平台限制见本轮验收。
+
 ## 稳定产品与工程边界
 
 | 范围 | 稳定结论 |
 | --- | --- |
 | SDD | 行为变化必须经过 Draft Spec → 用户批准 → Plan → 实施 → 独立验收；中间 Agent 不给自己的实现签发 PASS |
 | 产品架构 | 本地单用户 Vue + FastAPI + PostgreSQL Docker 核心；Electron Companion 负责 Windows 可见浏览器、调度和系统通知 |
+| 源码布局 | Spec 004 将 API、Web、Electron 源码统一到 `apps/api/`、`apps/web/`、`apps/desktop/`；根 Compose/scripts/tests/e2e 保留，历史 Spec 的旧路径按 Spec 004 映射阅读 |
 | 产品 Agent | 使用单一 LangGraph Workflow，不采用产品内 Multi-Agent |
 | 外部动作 | 规则内自动执行、规则外确认；薪资、面试、Offer、拒绝和个人资料始终需要用户确认 |
 | 首联顺序 | 搜索 → 岗位详情 → 详情内“立即沟通/继续沟通”弹窗 → 单次发送；回复和跟进才进入既有聊天 |
@@ -46,14 +49,14 @@
 
 ## 事实来源
 
-- 当前需求与状态：`/specs/spec-003-unified-desktop-experience/spec.md`；
+- 当前已完成任务：`/specs/spec-004-repository-layout/spec.md`，实施和独立验收见同目录 `implementation-report.md`、`acceptance.md`；已交付桌面需求：`/specs/spec-003-unified-desktop-experience/spec.md`；
 - 已实现自动化边界：`/specs/spec-002-controlled-recruiting-automation/spec.md`；
-- 当前技术计划与验证入口：`/specs/spec-003-unified-desktop-experience/plan.md`；
-- 当前最终实现与验收：`/specs/spec-003-unified-desktop-experience/implementation-report.md`、`acceptance.md`；
+- 已交付桌面技术计划与验证入口：`/specs/spec-003-unified-desktop-experience/plan.md`；Spec 004 计划见 `/specs/spec-004-repository-layout/plan.md`；
+- 已交付桌面实现与验收：`/specs/spec-003-unified-desktop-experience/implementation-report.md`、`acceptance.md`；
 - Spec 002 技术计划：`/specs/spec-002-controlled-recruiting-automation/plan.md`；
 - 最终实现摘要：`/specs/spec-002-controlled-recruiting-automation/implementation-report.md`；
 - 最终独立验收、逐项映射和压缩返工历史：`/specs/spec-002-controlled-recruiting-automation/acceptance.md`；
-- 长期决策：`/.ai/decisions/DEC-001`～`DEC-017` 和 `/.ai/decisions/README.md`；
+- 长期决策：`/.ai/decisions/DEC-001`～`DEC-018` 和 `/.ai/decisions/README.md`；
 - 跨功能边界：`/constitution/mission.md`、`roadmap.md`、`tech-stack.md`。
 
 不得以对话记忆、已删除的中间报告或旧构建产物覆盖上述事实来源。

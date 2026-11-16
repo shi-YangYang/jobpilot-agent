@@ -1,12 +1,13 @@
 # Spec 索引
 
-Spec 定义已批准的产品行为，Plan 描述实现方案，验收记录说明实际验证范围。当前三个 Spec 均为 `Implemented`；下列 PASS 是历史交付结论，不代表当前代码、环境或外部平台已经重新验证。
+Spec 定义已批准的产品行为，Plan 描述实现方案，验收记录说明实际验证范围。Spec 001～004 均已完成；下列 PASS 是历史交付结论，不代表当前代码、环境或外部平台已经重新验证。
 
 | Spec | 能力 | 交付证据 |
 | --- | --- | --- |
 | [001 岗位评估 MVP](spec-001-job-evaluation-mvp/spec.md) | 画像、JD 分析、证据评分、跟踪、修正与面试准备 | [验收](spec-001-job-evaluation-mvp/acceptance.md)：2026-08-21 第 5 轮独立 PASS；后续 Provider 修复另有用户确认及单次真实 Smoke |
 | [002 受控求职自动化](spec-002-controlled-recruiting-automation/spec.md) | BOSS Connector、规则授权、沟通审批、Pipeline、日历与通知 | [验收](spec-002-controlled-recruiting-automation/acceptance.md)：2026-08-26 独立 PASS；包含历史 G5 只读和经单次授权的 G6 证据 |
 | [003 统一桌面体验](spec-003-unified-desktop-experience/spec.md) | Electron 单入口、Docker 自动管理、引导、托盘与安全退出 | [验收](spec-003-unified-desktop-experience/acceptance.md)：2026-08-30 最终 PASS；7 次启动、11 个合成场景、真实写入 0；最终执行角色见报告 |
+| [004 应用目录重组](spec-004-repository-layout/spec.md) | 迁移到 apps/api、apps/web、apps/desktop，并同步构建与文档 | [验收](spec-004-repository-layout/acceptance.md)：2026-11-16 独立 PASS；构建、契约、路径及隔离 Web 流程通过，Windows/PowerShell/CI runner 未实跑 |
 
 Spec 003 扩展 Spec 002 的桌面入口、自动连接与生命周期；Spec 001/002 中的旧 Web/控制页与配对流程应结合 Spec 003 阅读。已有授权、安全及证据边界继续有效，不能用旧计划恢复已移除的正式入口。
 

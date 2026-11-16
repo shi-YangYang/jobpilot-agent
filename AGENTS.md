@@ -10,11 +10,11 @@ JobPilot-Agent 面向中文软件工程与 AI 工程岗位求职者，提供证�
 
 | 路径 | 职责 |
 | --- | --- |
-| `frontend/` | Vue 产品界面、路由、API 客户端与组件测试 |
-| `backend/app/` | FastAPI API、岗位评估、自动化业务规则与持久化 |
-| `backend/migrations/`、`backend/tests/` | Alembic 迁移与后端测试 |
-| `companion/` | Electron 桌面入口、Docker 编排、BOSS 专用窗口与 Connector |
-| `tests/e2e/` | Web 全栈端到端测试；桌面测试继续使用 `companion/` 内现有设施 |
+| `apps/web/` | Vue 产品界面、路由、API 客户端与组件测试 |
+| `apps/api/app/` | FastAPI API、岗位评估、自动化业务规则与持久化 |
+| `apps/api/migrations/`、`apps/api/tests/` | Alembic 迁移与后端测试 |
+| `apps/desktop/` | Electron 桌面入口、Docker 编排、BOSS 专用窗口与 Connector |
+| `tests/e2e/` | Web 全栈端到端测试；桌面测试继续使用 `apps/desktop/` 内现有设施 |
 | `scripts/`、`compose*.yaml`、`.github/workflows/` | 运维、分层验证、隔离环境和 CI/发布 |
 | `constitution/` | 项目使命、路线图、跨功能技术基线 |
 | `specs/spec-NNN-short-name/` | 需求、计划、实施报告与验收记录 |
@@ -74,7 +74,7 @@ JobPilot-Agent 面向中文软件工程与 AI 工程岗位求职者，提供证�
 
 负责理解项目、澄清需求、维护 Spec 和决策、组织交接、管理子 Agent、处理验收结果与汇总交付。可以阅读代码、执行只读检查、修改规格和流程文档。
 
-默认不得直接修改 `frontend/`、`backend/`、`companion/` 等业务代码；只有用户明确要求主 Agent 直接开发时例外。用户明确指定的简单问题，若仅涉及不改变产品行为的测试、验收 harness、格式或文档，可直接修复并进行风险相称的验证，不创建子 Agent。产品行为、安全边界和已批准需求变化不适用此例外。
+默认不得直接修改 `apps/web/`、`apps/api/`、`apps/desktop/` 等业务代码；只有用户明确要求主 Agent 直接开发时例外。用户明确指定的简单问题，若仅涉及不改变产品行为的测试、验收 harness、格式或文档，可直接修复并进行风险相称的验证，不创建子 Agent。产品行为、安全边界和已批准需求变化不适用此例外。
 
 ### 实施与验收 Agent
 

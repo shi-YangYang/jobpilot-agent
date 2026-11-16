@@ -99,7 +99,7 @@ try {
     Write-Check -Name 'Compose configuration' -Passed $false -Detail $_.Exception.Message
 }
 
-foreach ($context in @('backend', 'frontend', 'tests/e2e')) {
+foreach ($context in @('apps/api', 'apps/web', 'tests/e2e')) {
     $ignorePath = Join-Path $repoRoot "$context/.dockerignore"
     if (-not (Test-Path -LiteralPath $ignorePath)) {
         Write-Check -Name ".dockerignore $context" -Passed $false -Detail 'missing'
@@ -113,9 +113,9 @@ foreach ($context in @('backend', 'frontend', 'tests/e2e')) {
 $generatedDirectories = @(
     'tests/e2e/playwright-report',
     'tests/e2e/test-results',
-    'companion/out',
-    'companion/.vite',
-    'companion/test-results'
+    'apps/desktop/out',
+    'apps/desktop/.vite',
+    'apps/desktop/test-results'
 )
 foreach ($relativePath in $generatedDirectories) {
     $absolutePath = Join-Path $repoRoot $relativePath

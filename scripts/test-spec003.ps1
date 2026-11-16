@@ -83,7 +83,7 @@ function Initialize-Frontend {
 }
 
 function Initialize-Companion {
-    $companion = Join-Path $repoRoot 'companion'
+    $companion = Join-Path $repoRoot 'apps/desktop'
     Invoke-Pnpm -ArgumentList @('install', '--frozen-lockfile') -WorkingDirectory $companion
 }
 
@@ -108,7 +108,7 @@ function Find-VerifiedElectronZipDirectory {
 function Invoke-CompanionTests {
     param([string[]]$Files)
     Initialize-Companion
-    Invoke-Pnpm -ArgumentList (@('exec', 'vitest', 'run') + $Files) -WorkingDirectory (Join-Path $repoRoot 'companion')
+    Invoke-Pnpm -ArgumentList (@('exec', 'vitest', 'run') + $Files) -WorkingDirectory (Join-Path $repoRoot 'apps/desktop')
 }
 
 if (Test-Path -LiteralPath (Join-Path $localNodeDirectory 'node.exe')) {
@@ -168,7 +168,7 @@ switch ($Gate) {
         Invoke-Compose -ArgumentList @('run', '--rm', '--no-deps', 'frontend', 'pnpm', 'test')
 
         Initialize-Companion
-        $companion = Join-Path $repoRoot 'companion'
+        $companion = Join-Path $repoRoot 'apps/desktop'
         Invoke-Pnpm -ArgumentList @('format') -WorkingDirectory $companion
         Invoke-Pnpm -ArgumentList @('lint') -WorkingDirectory $companion
         Invoke-Pnpm -ArgumentList @('typecheck') -WorkingDirectory $companion
@@ -176,8 +176,8 @@ switch ($Gate) {
     }
     'contract-build' {
         Initialize-Backend
-        $openApiPath = Join-Path $repoRoot 'frontend/openapi.json'
-        $schemaPath = Join-Path $repoRoot 'frontend/src/api/schema.d.ts'
+        $openApiPath = Join-Path $repoRoot 'apps/web/openapi.json'
+        $schemaPath = Join-Path $repoRoot 'apps/web/src/api/schema.d.ts'
         $beforeOpenApi = (Get-FileHash -LiteralPath $openApiPath -Algorithm SHA256).Hash
         $beforeSchema = (Get-FileHash -LiteralPath $schemaPath -Algorithm SHA256).Hash
         Invoke-Compose -ArgumentList @('run', '--rm', '--no-deps', 'backend', 'uv', 'run', 'python', '-m', 'scripts.export_openapi')
@@ -190,8 +190,8 @@ switch ($Gate) {
             throw 'OpenAPI or generated TypeScript drift detected; generated files were refreshed.'
         }
 
-        Invoke-Checked -FilePath 'docker' -ArgumentList @('build', '--target', 'runtime', '-t', 'ghcr.io/shi-yangyang/jobpilot-agent-backend:v0.3.0', 'backend')
-        Invoke-Checked -FilePath 'docker' -ArgumentList @('build', '--target', 'runtime', '-t', 'ghcr.io/shi-yangyang/jobpilot-agent-frontend:v0.3.0', 'frontend')
+        Invoke-Checked -FilePath 'docker' -ArgumentList @('build', '--target', 'runtime', '-t', 'ghcr.io/shi-yangyang/jobpilot-agent-backend:v0.3.0', 'apps/api')
+        Invoke-Checked -FilePath 'docker' -ArgumentList @('build', '--target', 'runtime', '-t', 'ghcr.io/shi-yangyang/jobpilot-agent-frontend:v0.3.0', 'apps/web')
         $env:POSTGRES_PASSWORD = 'synthetic-contract-only'
         $env:DATABASE_URL = 'postgresql+asyncpg://jobpilot:synthetic-contract-only@db:5432/jobpilot'
         $env:CHECKPOINT_DATABASE_URL = 'postgresql://jobpilot:synthetic-contract-only@db:5432/jobpilot?sslmode=disable'
@@ -208,7 +208,7 @@ switch ($Gate) {
             throw 'compose.desktop.yaml must not contain build contexts.'
         }
         Initialize-Companion
-        $companion = Join-Path $repoRoot 'companion'
+        $companion = Join-Path $repoRoot 'apps/desktop'
         Invoke-Pnpm -ArgumentList @('build') -WorkingDirectory $companion
         $hadElectronZipDirectory = Test-Path Env:JOBPILOT_ELECTRON_ZIP_DIR
         $previousElectronZipDirectory = $env:JOBPILOT_ELECTRON_ZIP_DIR

@@ -47,7 +47,7 @@ jobs:
         run: |
           docker compose --project-name jobpilot-spec003-ci -f compose.yaml -f compose.spec003.yaml run --rm --no-deps backend uv run python -m scripts.export_openapi
           docker compose --project-name jobpilot-spec003-ci -f compose.yaml -f compose.spec003.yaml run --rm --no-deps frontend pnpm openapi:generate
-          git diff --exit-code -- frontend/openapi.json frontend/src/api/schema.d.ts
+          git diff --exit-code -- apps/web/openapi.json apps/web/src/api/schema.d.ts
 
       - name: Build production images
         run: docker compose --project-name jobpilot-spec003-ci-production -f compose.yaml build
@@ -106,27 +106,27 @@ jobs:
           git config --global --add url."https://github.com/".insteadOf "git@github.com:"
 
       - name: Install Companion dependencies
-        working-directory: companion
+        working-directory: apps/desktop
         run: pnpm install --frozen-lockfile
 
       - name: Check Companion formatting
-        working-directory: companion
+        working-directory: apps/desktop
         run: pnpm format
 
       - name: Lint Companion
-        working-directory: companion
+        working-directory: apps/desktop
         run: pnpm lint
 
       - name: Type-check Companion
-        working-directory: companion
+        working-directory: apps/desktop
         run: pnpm typecheck
 
       - name: Test Companion synthetic connector fixtures
-        working-directory: companion
+        working-directory: apps/desktop
         run: pnpm test
 
       - name: Build unsigned Windows x64 installer
-        working-directory: companion
+        working-directory: apps/desktop
         run: |
           pnpm build
           pnpm make -- --platform win32 --arch x64
@@ -140,7 +140,7 @@ jobs:
           } | Set-Content -LiteralPath out/SHA256SUMS.txt -Encoding utf8
 
       - name: Verify packaged desktop runtime resources
-        working-directory: companion
+        working-directory: apps/desktop
         shell: pwsh
         run: |
           $runtime = 'out/JobPilotCompanion-win32-x64/resources/runtime'
@@ -153,9 +153,9 @@ jobs:
         with:
           name: jobpilot-companion-windows-x64-unsigned
           path: |
-            companion/out/make/**
-            companion/out/JobPilotCompanion-win32-x64/**
-            companion/out/SHA256SUMS.txt
+            apps/desktop/out/make/**
+            apps/desktop/out/JobPilotCompanion-win32-x64/**
+            apps/desktop/out/SHA256SUMS.txt
           if-no-files-found: error
 
   publish:
@@ -179,7 +179,7 @@ jobs:
       - name: Publish backend image
         uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83
         with:
-          context: backend
+          context: apps/api
           target: runtime
           push: true
           tags: |
@@ -189,7 +189,7 @@ jobs:
       - name: Publish frontend image
         uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83
         with:
-          context: frontend
+          context: apps/web
           target: runtime
           push: true
           tags: |
