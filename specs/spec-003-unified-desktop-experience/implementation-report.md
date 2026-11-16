@@ -2,9 +2,9 @@
 
 ## 结论
 
-- 角色：实施（续接前一实施 Agent 的未提交工作）
-- 状态：完成
-- 一句话结果：已完成统一 Electron 桌面壳、隔离 Docker 业务核心、自动认证、首次引导、BOSS 专用工作区、托盘/安全退出、旧用户配置与密钥指纹升级、正式/开发者界面隔离及发布材料；G1、受影响 G2 和 G3 已通过，G4 按职责留给独立验收 Agent。
+- 状态：已完成；2026-08-30 最终验收为 `PASS`，见 [验收报告](acceptance.md)。
+- 已实现统一 Electron 桌面入口、Docker 核心管理、自动认证、首次引导、BOSS 专用工作区、托盘与安全退出、旧配置及加密数据升级、开发者模式隔离。
+- 下文工程账本为 2026-08-28 初始实施证据；后续返工、最终候选指纹及 packaged G4 以验收报告为准。初始候选不应继续用于发布或验收。
 
 ## 需求与验收映射
 
@@ -27,18 +27,7 @@
 | NFR-004 可测试性 | 新增统一 G0～G4 脚本、隔离 Compose 覆盖、合成 Fixture、IPC/生命周期/配置/包体安全探针；CI 使用相同入口。 |
 | NFR-005 发布兼容性 | 生成 Windows x64 Squirrel 安装包、版本化 Backend/Frontend 镜像、Runtime Manifest、Compose 和空秘密模板；G3 记录候选哈希。 |
 
-| 验收标准 | 当前实施证据 | 独立验收剩余证据 |
-| --- | --- | --- |
-| AC-001 单入口访问完整产品 | G1-ui、Frontend 路由测试、G3 packaged 候选通过 | G4 从 Bootstrap 进入 Vue 并遍历正式路由 |
-| AC-002 正式界面无测试按钮 | DOM/源码安全探针及 Frontend 测试通过 | G4 抽样实际 packaged DOM |
-| AC-003 开发者诊断隔离 | 无 flag/带 flag/伪造 IPC/直接路由及权限边界探针通过 | 可在 G4 独立复核 flag 行为 |
-| AC-004 正常流程不依赖手动同步 | Connector scheduler/lifecycle 合成测试通过；正式 Preload 不暴露手动同步 | G4 合成 BOSS Fixture 完整流程 |
-| AC-005 安全边界未弱化 | 两类 WebContents、IPC sender、导航和凭据 URL 对抗性测试通过 | G4 对实际 packaged WebContents 独立取证 |
-| AC-006 后端不可用时可恢复 | G1-runtime 覆盖错误分类、恢复动作和重试 | G4 选择一个真实隔离恢复场景 |
-| AC-007 首次使用引导 | Bootstrap、自动认证、引导 UI 和状态恢复测试通过 | G4 使用全新隔离 userData 中断/重启 |
-| AC-008 现有用户升级 | 合成旧配置原子导入、错误密钥失败关闭、正确密钥升级及数据保留测试通过 | G4 复制合成 Spec 002 候选作 packaged 升级 |
-| AC-009 按钮用途审计 | 本报告附最终可见入口清单，G1-ui 禁止正式测试控件 | 验收 Agent 独立枚举 DOM/托盘 |
-| AC-010 关闭、托盘与显式退出 | G1-lifecycle 覆盖隐藏、在途动作收口、撤销、stop 范围和数据保留 | G4 验证 packaged 托盘与隔离 Volume 保留 |
+AC-001～AC-010 的最终运行证据统一见 [验收报告的逐项映射](acceptance.md#ac-001ac-010-映射)。以下保留实施阶段按钮用途清单。
 
 ### 最终可见入口与按钮清单
 
@@ -91,9 +80,9 @@
 - 验收 Agent 通过规范入口使用的独立数据/边界/断言：使用新的合成配置、合成 Spec 002 数据和全新临时 userData；独立验证错误密钥失败关闭、一次真实隔离恢复、两类 WebContents、正式 DOM/托盘、退出后容器停止且 Volume 保留。不得连接真实 BOSS Origin 或发送真实消息。
 - 阻塞性 G1 是否全部通过后才进入昂贵门禁：是。最后一轮语义修改后的 G1-runtime/auth/ui/lifecycle 全过后才进入 G2/G3；后续仅脚本/打包配置变化时，复测了受影响安全探针、格式/lint/typecheck、资源测试及 G3。
 
-## 环境与验证账本
+## 初始实施环境与验证账本（历史）
 
-- 角色开始时间、结束时间和总墙钟：续接约 `2026-08-28 13:29 +08:00` 开始，`2026-08-28 14:36 +08:00` 完成代码、门禁与报告，约 67 分钟；此前实施阶段的证据由 `implementation-continuation-handoff.md` 承接。
+- 角色开始时间、结束时间和总墙钟：续接约 `2026-08-28 13:29 +08:00` 开始，`2026-08-28 14:36 +08:00` 完成代码、门禁与报告，约 67 分钟；续接交接已合并，最终收口见验收报告。
 - 上下文/G0、G1、G2/G3、G4、报告与清理的分段墙钟：上下文与差异盘点约 20 分钟；最终 G1 约 52 秒；G2 修复与分层复测约 15 分钟；G3 最终成功 79.27 秒（另有三次有根因的失败尝试）；G4 0 秒；报告/只读清理核验约 14 分钟。
 - G0 预检结果：前一 Agent 首次因 Docker daemon 未启动失败；启动 Docker Desktop 后规范 G0 通过。续接期间 Docker/Compose/Manifest/所有权未变化，未重复昂贵 G0；最终只读核验仍仅有隔离实施项目。
 - Compose project、容器、数据库、端口与 Worker 状态：`jobpilot-spec003-impl`；最终只有 `jobpilot-spec003-impl-db-1` 运行且 healthy，未发布宿主端口；Backend/Frontend 均为 `docker compose run --rm` 临时容器；未启动真实 Connector Worker。
@@ -111,9 +100,9 @@
 | G2 Companion | PASS | Prettier、ESLint、TSC、Vitest 12 files / 190 tests；15.03s |
 | G3 contract-build | PASS | OpenAPI/TypeScript 无漂移；生产镜像、Windows x64 packaged app、Squirrel 安装包和包体审计通过；79.27s |
 | PowerShell/差异 | PASS | `accept-spec003.ps1` 与修改后的测试脚本 AST 无错误；`git diff --check` 通过 |
-| G4 packaged E2E | 未运行（按职责） | 候选与验收脚本已准备，由独立验收 Agent 唯一执行 |
+| G4 packaged E2E | 初始实施阶段未运行 | 后续已完成，最终一次固定组合 G4 为 PASS；见验收报告 |
 
-- G3 候选与镜像摘要：
+- 初始 G3 候选与镜像摘要（已被最终验收候选替代）：
   - Backend image ID：`sha256:9c3c6586aabdd4e8f9e2a8ae3bbc11a3f73344a17ee711dcd2e457eb4e9c2e6b`
   - Frontend image ID：`sha256:cdd90eec66a3061ce85e44bdddc40b455e1a759a929753d919f0441d319f912a`
   - G4 executable：`companion/out/JobPilotCompanion-win32-x64/JobPilotCompanion.exe`，SHA-256 `d7387a765ed64ebdcfac5fa89152f38e1431230b2f17cdae03070e5a771364be`
@@ -125,14 +114,10 @@
   - Companion format/lint/typecheck/test 失败后逐项修正格式、严格类型、nullable sender、exact optional property 和安全测试断言。
   - G3 0 字节下载中止后增加校验缓存复用；Packager 类型错误后改用 `postPackage`；审计误判后改为逐键值检查。每次都在相关输入变化后才重跑。
 
-## 风险与未完成项
+## 最终收口与剩余边界
 
-- 未完成项：独立 G4 packaged Electron 端到端验收尚未运行；这是职责隔离要求，不是实施缺口。
-- 风险：Windows 候选未签名，首次运行可能出现系统信誉提示；真实机器的 Docker Desktop 启动时延和托盘行为只能由 G4 取证；BOSS 页面兼容性仍受第三方页面变化影响，但本 Spec 未改变既有发送算法且不允许绕过风控。
-- 需要协调 Agent/用户决定的问题：无新增产品决策。若独立 G4 失败，应按失败不变量创建新的返工实施 Agent，不复用本 Agent 签发验收。
-
-## 下一步建议
-
-- 独立验收 Agent 先校验上述 image ID 和 executable hash，再执行：
-  `pwsh -NoProfile -File scripts/accept-spec003.ps1 -ProjectName jobpilot-spec003-acceptance -CandidatePath E:\gitTools\Job\companion\out\JobPilotCompanion-win32-x64\JobPilotCompanion.exe`
-- G4 使用新的合成数据与临时 userData，覆盖全新安装、合成旧用户升级、一个真实隔离恢复场景、正式按钮/IPC/WebContents 枚举、托盘恢复及显式退出后 Volume 保留；禁止访问真实 BOSS 或发送真实消息。
+- 角色化 G0、Preload/Session 安全探针、失败容器清理和开发者页定位器均已修复；详见 [验收报告](acceptance.md)。
+- 最终固定组合 G4 执行一次：7 次 packaged Electron 启动、11 个场景、3 次合成 Fixture 写入、真实 BOSS 写入 0；完整入口墙钟 150.82s。
+- 最终 G4 由协调 Agent 按用户明确批准的简单 harness 修复例外执行，不能称为新独立 Agent 的验收。
+- 不存在待执行的旧交接或阻塞性实施项；Windows 安装包仍未签名，公开分发前需要代码签名与新发布候选验收。
+- 真实 BOSS 兼容性继续受第三方页面变化影响，本次整理没有重新验证真实平台，也没有真实发送。

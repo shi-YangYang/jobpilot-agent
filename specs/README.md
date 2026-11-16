@@ -1,70 +1,30 @@
-# SDD Spec 目录
+# Spec 索引
 
-本目录是 JobPilot-Agent 可实现、可测试行为的事实来源。产品使命与长期边界由 `/constitution/` 定义。
+Spec 定义已批准的产品行为，Plan 描述实现方案，验收记录说明实际验证范围。当前三个 Spec 均为 `Implemented`；下列 PASS 是历史交付结论，不代表当前代码、环境或外部平台已经重新验证。
 
-## 目录命名
+| Spec | 能力 | 交付证据 |
+| --- | --- | --- |
+| [001 岗位评估 MVP](spec-001-job-evaluation-mvp/spec.md) | 画像、JD 分析、证据评分、跟踪、修正与面试准备 | [验收](spec-001-job-evaluation-mvp/acceptance.md)：2026-08-21 第 5 轮独立 PASS；后续 Provider 修复另有用户确认及单次真实 Smoke |
+| [002 受控求职自动化](spec-002-controlled-recruiting-automation/spec.md) | BOSS Connector、规则授权、沟通审批、Pipeline、日历与通知 | [验收](spec-002-controlled-recruiting-automation/acceptance.md)：2026-08-26 独立 PASS；包含历史 G5 只读和经单次授权的 G6 证据 |
+| [003 统一桌面体验](spec-003-unified-desktop-experience/spec.md) | Electron 单入口、Docker 自动管理、引导、托盘与安全退出 | [验收](spec-003-unified-desktop-experience/acceptance.md)：2026-08-30 最终 PASS；7 次启动、11 个合成场景、真实写入 0；最终执行角色见报告 |
 
-```text
-specs/spec-001-short-name/
-specs/spec-002-short-name/
-```
+Spec 003 扩展 Spec 002 的桌面入口、自动连接与生命周期；Spec 001/002 中的旧 Web/控制页与配对流程应结合 Spec 003 阅读。已有授权、安全及证据边界继续有效，不能用旧计划恢复已移除的正式入口。
 
-编号递增且不复用，名称使用 kebab-case。
+## 每个 Spec 的文件
 
-## 单个 Spec 的文件
+| 文件 | 内容 |
+| --- | --- |
+| `spec.md` | 需求、非目标、FR/NFR/AC、开放问题与用户批准记录 |
+| `plan.md` | 模块、接口、数据、迁移、验证与回滚方案；完成后的计划保留历史上下文 |
+| `implementation-report.md` | 最终实现、返工摘要、工程证据与限制 |
+| `acceptance.md` | 最终结论、逐项验收、关键历史缺陷与证据边界 |
 
-```text
-spec-NNN-short-name/
-├── spec.md                   # 需求和验收标准
-├── plan.md                   # Spec 批准后的技术计划
-├── implementation-report.md  # 实施 Agent 结果，实施后创建
-├── acceptance.md             # 独立验收记录，验收时创建
-└── rework-N.md               # 需要返工时按轮次创建
-```
+已完成交接和返工记录合并到实施/验收报告，原始过程可从 Git 历史追溯。进行中的任务可使用必要的交接与 `rework-N.md`，收口后不保留职责重复的记录。Spec 001～003 的目录和已批准需求保持不变。
 
-Draft 阶段只要求 `spec.md`。初始化时不得为了填满目录提前伪造 Plan、实施或验收记录。
+## 新 Spec 与状态
 
-## 生命周期
+目录使用 `spec-NNN-short-name/`，编号递增且不复用；Draft 阶段只要求 `spec.md`，不预写实施或验收结果。模板见 [_template](_template/)。
 
-```text
-需求沟通
-   ↓
-Draft Spec
-   │ 用户明确批准
-   ↓
-Approved Spec → Plan → 单一实施 Agent → 独立验收 Agent
-                                      │
-                           PASS ───────┴────── FAIL
-                             │                  │
-                       Implemented        新返工 Agent
-                                                │
-                                         新独立验收
-```
+状态依次为 `Draft → Approved → In Implementation → In Acceptance → Implemented`，被新规格替代时才标记 `Superseded`。只有用户可以批准 Draft；FAIL 返回返工，BLOCKED 说明外部依赖，不冒充完成。文档维护和简单问题按根 [AGENTS.md](../AGENTS.md) 的例外及风险规则执行。
 
-详细流程见 `/.ai/workflows/`。
-
-## 状态
-
-- `Draft`：仍有待确认内容，不得实施；
-- `Approved`：用户已明确批准，可以创建 Plan；
-- `In Implementation`：实施 Agent 正在工作；
-- `In Acceptance`：独立验收正在进行；
-- `Implemented`：最新独立验收为 `PASS`；
-- `Superseded`：已被新 Spec 明确替代。
-
-智能体不得自行将 `Draft` 改为 `Approved`。
-
-## 编号与追踪
-
-- 功能需求：`FR-001`；
-- 非功能需求：`NFR-001`；
-- 验收标准：`AC-001`；
-- 决策：`DEC-001`。
-
-Plan、实施报告和验收记录必须引用相关需求与 AC。
-
-## 当前 Spec
-
-- [`spec-001-job-evaluation-mvp/spec.md`](spec-001-job-evaluation-mvp/spec.md)：`Implemented`，第 5 轮独立验收已签发 `PASS`。
-- [`spec-002-controlled-recruiting-automation/spec.md`](spec-002-controlled-recruiting-automation/spec.md)：`Implemented`，最终独立验收已签发 `PASS`；G1～G4、真实只读 G5 和单动作真实 Smoke G6 均有有效证据，Windows 候选仍为 unsigned。
-- [`spec-003-unified-desktop-experience/spec.md`](spec-003-unified-desktop-experience/spec.md)：`Implemented`，统一 Electron/Web 使用入口、自动管理 Docker 核心并清理正式界面的测试性控件；最终 packaged G4 已覆盖 7 次 Electron 启动与 11 个合成场景并通过，真实 BOSS 写入为 0。
+详细流程见 [SDD 生命周期](../.ai/workflows/spec-lifecycle.md)。产品需求、技术计划和历史证据分别维护，不因整理文档重新验收或改写批准范围。

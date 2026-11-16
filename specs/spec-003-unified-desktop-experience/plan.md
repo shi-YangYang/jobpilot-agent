@@ -2,6 +2,8 @@
 
 > 对应 Spec 已于 2026-08-28 由用户批准。本 Plan 固定实现边界、运行编排和验收入口；不授权扩大 Spec 003 的产品范围。
 
+> 实施已完成，2026-08-30 最终验收为 [PASS](acceptance.md)。本文保留技术方案与规范检查入口，旧交接步骤不代表当前待办。
+
 ## 规格映射
 
 - Spec：`/specs/spec-003-unified-desktop-experience/spec.md`
@@ -322,4 +324,4 @@ interface DesktopState {
 
 - [x] 所有影响实施的产品问题已在 Spec Q-001～Q-006 中由用户确认；
 - [ ] Windows 代码签名仍按项目 Q-003 延后到首次公开安装包发布前，不阻塞 Spec 003 功能实施；
-- [ ] 实施开始前协调 Agent 需建立精确交接，指定实施 Agent、隔离 project、候选输出目录和 G4 归独立验收 Agent。
+- [x] 实施与验收交接已完成。最终 G4 按用户批准的简单 harness 修复例外由协调 Agent 执行，角色与证据见 [验收报告](acceptance.md)。

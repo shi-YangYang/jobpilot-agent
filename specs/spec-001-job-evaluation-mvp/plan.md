@@ -1,6 +1,6 @@
 # Technical Plan：岗位评估 MVP
 
-> 对应 Spec 001 已于 2026-08-21 获用户批准。本 Plan 只落实已批准行为，不扩展产品范围。
+> 对应 Spec 001 已于 2026-08-21 获用户批准。本 Plan 只落实已批准行为，不扩展产品范围。实施与返工已完成，最终结果见 [实施报告](implementation-report.md) 和 [验收记录](acceptance.md)。后续 Provider 能力降级与真实 Smoke 以实施报告为准；下文保留原技术计划。
 
 ## 规格映射
 
@@ -320,6 +320,8 @@ Dockerfile / nginx config（按职责放置）
 整个阶段只使用一个实施 Agent，前后端不得拆给并行实施 Agent。
 
 ## 执行效率与验证失效边界
+
+以下是当时返工与验收的计划记录，相关轮次已收口，不是待执行任务；后续修改的验证范围按当前 AGENTS.md 判断。
 
 本 Plan 的后续返工与验收应用 [`DEC-012`](../../.ai/decisions/DEC-012-evidence-driven-execution-efficiency.md) 和 `/.ai/rules/execution-efficiency.md`，不设置时间上限，但禁止无变化重复全量门禁。
 

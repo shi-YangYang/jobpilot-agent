@@ -10,6 +10,8 @@ updated: 2026-08-26
 
 > 当前状态：已完成。最终候选已通过规范 G1/G2/G3、packaged Windows Electron G4、真实只读 G5 和经用户单次授权完成的 G6；首次联系固定为“搜索 → 岗位详情 → 详情内立即沟通弹窗 → 发送”，回复与跟进才进入既有聊天。最终独立验收结论为 `PASS`，Windows 安装包仍为 unsigned。
 
+> 桌面入口和运行编排已由 [Spec 003](../spec-003-unified-desktop-experience/spec.md) 扩展；本计划中的控制页、手动配对等是当时方案，当前正式体验以 Spec 003 为准。自动化授权与发送边界继续有效。
+
 ## 1. 实施目标与边界
 
 本计划实现 `spec-002` 的 Windows 11 受控自动化闭环：

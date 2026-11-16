@@ -4,7 +4,7 @@
 
 | 字段 | 当前值 |
 | --- | --- |
-| 最后更新 | 2026-08-30 |
+| 最后更新 | 2026-11-16 |
 | 项目阶段 | V0.3 / Spec 003 已实现并通过最终验收 |
 | 代码状态 | Spec 001、Spec 002、Spec 003 均已实现；Spec 003 最终 packaged G4 `PASS`，具体提交状态以 Git 为准 |
 | Git 仓库 | `origin = git@github.com:shi-YangYang/jobpilot-agent.git`，默认分支 `main` |
@@ -20,10 +20,12 @@
 - Spec 002 已实现 Docker 业务核心、Vue 产品界面、Windows Electron Companion、BOSS Connector、Pipeline、项目内日历、通知、加密沟通、审批、跟进和紧急停止；
 - Spec 002 最终独立验收于 2026-08-26 签发 `PASS`：Backend、Frontend、Companion G1/G2，Contract/Build G3，packaged Electron G4，真实只读 G5 和单动作真实 G6 均有有效证据；
 - Spec 003 于 2026-08-30 完成统一桌面入口、Docker 核心自动管理、BOSS 独立窗口、开发者模式隔离、首次引导、托盘生命周期和旧数据升级；最终 packaged G4 以合成数据完成 7 次 Electron 启动和 11 个场景，真实 BOSS 写入为 0；
-- G4 最终墙钟 71.99s，实际启动 packaged 候选并执行 Electron E2E 恰为一次；真实 G5/G6 保存证据未变，最终验收真实动作和消息新增均为 0；
+- Spec 002 最终 G4 墙钟 71.99s；Spec 003 最终固定组合 G4 完整入口墙钟 150.82s、7 次 packaged 启动与 11 个合成场景。Spec 003 最终由协调 Agent 按用户批准的简单 harness 修复例外执行；两者均未在最终回归中新增真实 BOSS 写入；
 - Windows package 仍为 unsigned；正式公开分发前需要代码签名决策和新的发布候选验收；
 - 2026-08-26 已将 Spec 002 的 49 份中间交接、返工和真实验证 Markdown 合并进最终实施/验收记录，并清理约 2.14 GiB 工作区可再生产物、四个未使用的 Spec 002 验收镜像以及约 454.5 MiB Docker 依赖缓存卷；`.env`、固定 Node 工具链、备份、PostgreSQL 数据卷和主项目镜像均保留；
 - GitHub 远程已经配置，项目采用 MIT License。
+
+- 2026-11-16 整理已有 Spec：三个目录均保留规格、计划、最终实施报告和验收记录；Spec 001 的 10 份旧交接/返工文档已合并，保留第 5 轮独立 PASS、后续 Provider 用户确认及单次真实 Smoke，30 样本 P95 仍未执行；Spec 003 的旧待验收表述已收口。本次仅文档整理，未重跑历史验收。
 
 ## 稳定产品与工程边界
 
