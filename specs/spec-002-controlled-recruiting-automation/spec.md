@@ -13,7 +13,7 @@ related_decisions:
 
 # Spec：受控求职自动化
 
-> 当前实施状态：已完成。2026-08-26 最终独立验收签发 `PASS`：当前候选通过规范 G1/G2/G3、唯一一次实际启动 packaged Windows Electron 的 G4、保留有效的真实只读 G5 和单动作真实 Smoke G6；FR-001～FR-018、NFR-001～NFR-010、AC-001～AC-018 及五项完成门禁均有有效证据。完整收口证据见 `implementation-report.md` 与 `acceptance.md`。Windows Setup 与 packaged exe 仍为 `NotSigned`，这是已披露的发布风险，不影响本 Spec 的实现与验收结论。
+> 本文保留当时批准的需求。当前导航/投递阶段见[Spec005](../spec-005-product-simplification/spec.md)，独立桌面及数据库运行方式见[Spec006](../spec-006-standalone-desktop/spec.md)；历史PASS只覆盖当时验证范围。
 
 ## 问题
 
@@ -391,3 +391,16 @@ Spec 002 只有同时满足以下条件才能从 `Approved` 更新为 `Implement
 - 批准日期：2026-08-22；
 - 批准范围：本 Spec 全部目标、非目标、FR、NFR、AC 和已确认边界；
 - 备注：用户在完成逐项决策后明确要求“开始实施”，批准本规格进入 Technical Plan 与实施流程。
+
+## 实施要点
+
+- FastAPI 保存规则、预算、动作队列和业务事实；Electron 通过短期认证的 claim/result/heartbeat API 执行受控动作，不直连数据库。
+- 命令绑定岗位、公司、会话和批准内容；一次动作使用一种提交方式，点击后结果不明即 unknown 并停止重放。消息正文采用 AES-GCM，通知只含脱敏摘要。
+- 专用 BOSS 窗口和 Session 与产品界面隔离；沙箱开启、Node Integration 关闭。人工登录和风控接管不由自动化代办。
+- 规范脚本为 `scripts/preflight-spec002.ps1`、`scripts/test-spec002.ps1`、`scripts/accept-spec002.ps1`；仅用隔离数据库、单 Worker 和合成数据回归，不能自动重跑真实发送。
+
+## 交付结果
+
+2026-08-26 独立验收 **PASS**，覆盖 FR-001～018、NFR-001～010、AC-001～018及完成门禁。后端、Web、Connector、契约、迁移和构建通过；实际 Windows packaged Electron 的完整闭环验证了发现、评估、首联、有限回复、一次跟进、审批、日历、急停、密文和三级删除。Pipeline/通知/日历各30次采样P95均小于500ms。
+
+真实平台证据只包括此前授权的搜索/详情/聊天只读验证和**单岗位、单动作、单条消息**成功；最终独立验收复用这些脱敏证据，没有再次真实发送。历史授权不能复用为今后的发送许可。Windows 安装包当时未签名，公开分发及当前平台兼容性仍需另行验证。

@@ -13,6 +13,8 @@ related_specs:
 
 # DEC-001：本地单用户与全容器运行形态
 
+> 适用更新（2026-11-17）：[DEC-019](DEC-019-standalone-sqlite-desktop.md) 和 [Spec 006](../../specs/spec-006-standalone-desktop/spec.md) 已将正式桌面改为内置 Python/FastAPI + SQLite。本文件保留最初 MVP 决策；本地单用户边界继续有效，Docker/PostgreSQL 仍用于开发、既有 CI 与旧数据迁移。
+
 ## 背景
 
 项目尚未开发，需要先确定 MVP 是本地工具还是带账号的服务，并为开源用户提供一致、可复现的运行环境。

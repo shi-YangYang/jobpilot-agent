@@ -33,6 +33,10 @@ const developerMode = process.argv.includes("--jobpilot-developer-mode");
 
 const desktopBridge = {
   developerMode,
+  selectAttachment: (
+    conversationId: string,
+  ): Promise<{ id: string; summary: string; fileName: string } | null> =>
+    ipcRenderer.invoke("desktop:select-attachment", conversationId),
   getState: (): Promise<DesktopState> =>
     ipcRenderer.invoke("desktop:get-state"),
   subscribeState: (listener: (state: DesktopState) => void): (() => void) => {

@@ -1,6 +1,6 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import os from "node:os";
 
@@ -19,6 +19,7 @@ import {
 import type { IpcMainInvokeEvent } from "electron";
 
 import { BackendClient } from "./backend-client";
+import { StandaloneRuntimeManager } from "./standalone-runtime";
 import { DesktopRuntimeManager, SpawnProcessRunner } from "./desktop-runtime";
 import {
   DesktopWindowStatePresenter,
@@ -78,8 +79,6 @@ import {
 
 if (electronSquirrelStartup) app.quit();
 
-const hasSingleInstanceLock = app.requestSingleInstanceLock();
-if (!hasSingleInstanceLock) app.quit();
 
 const BACKEND_ORIGIN =
   process.env.JOBPILOT_BACKEND_ORIGIN ?? "http://127.0.0.1:8080";
@@ -91,17 +90,20 @@ const DESKTOP_TEST_MODE = process.env.JOBPILOT_DESKTOP_TEST_MODE === "1";
 const DEVELOPER_MODE = process.argv.includes("--developer-mode");
 if (DESKTOP_TEST_MODE) {
   const testUserData = process.env.JOBPILOT_DESKTOP_TEST_USER_DATA ?? "";
-  const resolvedTestData = path.resolve(testUserData);
-  const temporaryRoot = path.resolve(os.tmpdir()) + path.sep;
+  const resolvedTestData = realpathSync(testUserData);
+  const temporaryRoot = realpathSync(os.tmpdir()) + path.sep;
   if (
     !path.isAbsolute(testUserData) ||
     !resolvedTestData.startsWith(temporaryRoot) ||
-    !path.basename(resolvedTestData).startsWith("jobpilot-spec003-")
+    !/^jobpilot-spec00[36]-/u.test(path.basename(resolvedTestData))
   ) {
     throw new Error("desktop_test_user_data_invalid");
   }
   app.setPath("userData", resolvedTestData);
 }
+const hasSingleInstanceLock = app.requestSingleInstanceLock();
+if (!hasSingleInstanceLock) app.quit();
+
 const BOSS_AUTOMATION_WRITES_ENABLED =
   ACCEPTANCE_MODE || process.env.JOBPILOT_BOSS_WRITES_ENABLED !== "0";
 const LIVE_READONLY_ACCEPTANCE =
@@ -163,6 +165,7 @@ let trayActions = new Map<string, () => void>();
 let connector: BossConnector | null = null;
 let client: BackendClient | null = null;
 let stopped = true;
+let pollingGeneration = 0;
 let connectorState: ConnectorState = "disabled";
 let backendState = "未连接";
 let heartbeatBusy = false;
@@ -176,7 +179,7 @@ const messageSyncCursor = new MessageSyncCursor();
 const connectorPageScheduler = new ConnectorPageScheduler();
 let commandExecutor: ConnectorCommandExecutor | null = null;
 const desktopState = new DesktopStateController(DEVELOPER_MODE);
-let runtimeManager: DesktopRuntimeManager | null = null;
+let runtimeManager: DesktopRuntimeManager | StandaloneRuntimeManager | null = null;
 let configuredRuntime: ReturnType<typeof loadRuntimeManifest> | null = null;
 let runtimeEnvironmentPath = "";
 let runtimeInitialization: Promise<void> | null = null;
@@ -359,7 +362,7 @@ function createBossWindow(): BrowserWindow {
     desktopState.update({ bossWindowState: stopped ? "paused" : "visible" });
   });
   window.on("closed", () => {
-    stopped = true;
+    stopConnectorPolling();
     connector?.stop();
     connectorState = "stopped";
     connector = null;
@@ -487,7 +490,7 @@ async function waitForBossRuntimeDocument(
 async function openBossReadOnly(): Promise<void> {
   if (!client) throw new Error("companion_not_ready");
   assertReadOnlyAccess(client.isPaired());
-  stopped = true;
+  stopConnectorPolling();
   connector?.stop();
   commandExecutor = null;
   connectorState = "disabled";
@@ -1473,7 +1476,7 @@ async function openBossWorkspace(): Promise<void> {
     capability = null;
   }
   if (capability?.kind === "login_required") {
-    stopped = true;
+    stopConnectorPolling();
     connectorState = "login_required";
     desktopState.update({
       connectorState,
@@ -1505,7 +1508,7 @@ async function openBossWorkspace(): Promise<void> {
       safeMessage: null,
     });
   } else {
-    stopped = true;
+    stopConnectorPolling();
     connector?.stop();
     connectorState = capability?.kind === "captcha" ? "challenge" : "paused";
     desktopState.update({ connectorState, bossWindowState: "paused" });
@@ -1513,7 +1516,7 @@ async function openBossWorkspace(): Promise<void> {
 }
 
 async function emergencyStop(): Promise<void> {
-  stopped = true;
+  stopConnectorPolling();
   connector?.stop();
   connectorState = "stopped";
   desktopState.update({
@@ -1540,23 +1543,47 @@ async function emergencyStop(): Promise<void> {
   }
 }
 
+function stopConnectorPolling(): void {
+  stopped = true;
+  pollingGeneration += 1;
+  connectorPageScheduler.cancelPending();
+}
+
 async function commandTick(): Promise<void> {
-  if (stopped || !client || !connector || !commandExecutor) return;
-  await connectorPageScheduler.tryRun(async () => {
+  if (stopped || isQuitting || !client || !connector || !commandExecutor)
+    return;
+  const activeClient = client;
+  const activeConnector = connector;
+  const activeExecutor = commandExecutor;
+  const generation = pollingGeneration;
+  const isCurrent = () =>
+    !stopped &&
+    !isQuitting &&
+    generation === pollingGeneration &&
+    client === activeClient &&
+    connector === activeConnector &&
+    commandExecutor === activeExecutor;
+  await connectorPageScheduler.poll("command", isCurrent, async () => {
     try {
-      const command = await client?.claim();
+      const command = await activeClient.claim();
+      if (!isCurrent()) return;
       backendState = "已连接";
       if (!command) return;
-      const outcome = await commandExecutor?.execute(command);
-      if (outcome?.shouldPause) {
-        stopped = true;
-        connector?.stop();
+      const outcome = await activeExecutor.execute(command);
+      if (
+        outcome.shouldPause &&
+        client === activeClient &&
+        connector === activeConnector
+      ) {
+        stopConnectorPolling();
+        activeConnector.stop();
         connectorState = "paused";
       }
     } catch {
+      if (!isCurrent()) return;
       backendState = "后端或认证不可用";
-      stopped = true;
-      connector?.stop();
+      stopConnectorPolling();
+      activeConnector.stop();
       desktopState.update({
         phase: "recoverable_error",
         backendReady: false,
@@ -1570,25 +1597,43 @@ async function commandTick(): Promise<void> {
 }
 
 async function heartbeatTick(): Promise<void> {
-  if (heartbeatBusy || !client || !desktopState.get().desktopConnected) return;
+  if (
+    heartbeatBusy ||
+    isQuitting ||
+    !client ||
+    !desktopState.get().desktopConnected
+  )
+    return;
   heartbeatBusy = true;
+  const activeClient = client;
+  const activeConnector = connector;
+  const generation = pollingGeneration;
+  const isSameConnection = () =>
+    !isQuitting && client === activeClient && connector === activeConnector;
+  const isCurrent = () =>
+    isSameConnection() && generation === pollingGeneration;
   try {
-    const activeConnector = connector;
     if (!LOCAL_BOSS_COMPATIBLE) {
-      stopped = true;
+      stopConnectorPolling();
       activeConnector?.stop();
       connectorState = "incompatible";
-      await client.heartbeat(connectorState, "local_compatibility_override");
+      await activeClient.heartbeat(
+        connectorState,
+        "local_compatibility_override",
+      );
       backendState = "已连接";
       return;
     }
     const scheduledCapability =
       activeConnector && !stopped
-        ? await connectorPageScheduler.tryRun(() =>
-            activeConnector.detectCapability(),
+        ? await connectorPageScheduler.poll(
+            "heartbeat",
+            () => !stopped && isCurrent(),
+            () => activeConnector.detectCapability(),
           )
         : null;
-    if (scheduledCapability && !scheduledCapability.ran) return;
+    if (!isCurrent() || (scheduledCapability && !scheduledCapability.ran))
+      return;
     const capability = scheduledCapability?.ran
       ? scheduledCapability.value
       : null;
@@ -1603,12 +1648,18 @@ async function heartbeatTick(): Promise<void> {
         connectorState = "login_required";
       else connectorState = "ready";
       if (connectorState !== "ready") {
-        stopped = true;
+        stopConnectorPolling();
         activeConnector?.stop();
       }
     }
-    await client.heartbeat(connectorState, capability?.reason);
-    const currentReadiness = await client.readiness();
+    const reportedGeneration = pollingGeneration;
+    await activeClient.heartbeat(connectorState, capability?.reason);
+    const currentReadiness = await activeClient.readiness();
+    if (
+      !isSameConnection() ||
+      reportedGeneration !== pollingGeneration
+    )
+      return;
     backendState = "已连接";
     desktopState.update({
       phase: "ready",
@@ -1631,9 +1682,10 @@ async function heartbeatTick(): Promise<void> {
               : "closed",
     });
   } catch {
+    if (!isCurrent()) return;
     backendState = "后端或认证不可用";
     if (connector) connector.stop();
-    stopped = true;
+    stopConnectorPolling();
     desktopState.update({
       phase: "recoverable_error",
       backendReady: false,
@@ -1648,16 +1700,29 @@ async function heartbeatTick(): Promise<void> {
 }
 
 async function messageSyncTick(): Promise<void> {
-  if (stopped || !client || !connector || !commandExecutor) return;
-  await connectorPageScheduler.tryRun(async () => {
+  if (stopped || isQuitting || !client || !connector || !commandExecutor)
+    return;
+  const activeClient = client;
+  const activeConnector = connector;
+  const activeExecutor = commandExecutor;
+  const generation = pollingGeneration;
+  const isCurrent = () =>
+    !stopped &&
+    !isQuitting &&
+    generation === pollingGeneration &&
+    client === activeClient &&
+    connector === activeConnector &&
+    commandExecutor === activeExecutor;
+  await connectorPageScheduler.poll("message", isCurrent, async () => {
     try {
-      await commandExecutor?.syncVisible();
+      await activeExecutor.syncVisible();
     } catch {
-      stopped = true;
-      connector?.stop();
+      if (!isCurrent()) return;
+      stopConnectorPolling();
+      activeConnector.stop();
       connectorState = "incompatible";
-      await client
-        ?.event(randomUUID(), "connector_paused", {
+      await activeClient
+        .event(randomUUID(), "connector_paused", {
           state: "incompatible",
           reason_code: "message_sync_fail_closed",
         })
@@ -1717,7 +1782,7 @@ function handleTrusted(
 }
 
 async function clearBossSession(): Promise<void> {
-  stopped = true;
+  stopConnectorPolling();
   connector?.stop();
   await connector?.clearSession();
   messageSyncCursor.clear();
@@ -1735,7 +1800,7 @@ async function clearBossSession(): Promise<void> {
 }
 
 function takeOverBoss(): void {
-  stopped = true;
+  stopConnectorPolling();
   connector?.takeOver();
   connectorState = "paused";
   desktopState.update({ connectorState, bossWindowState: "paused" });
@@ -1790,6 +1855,7 @@ async function productDataVolumeExists(): Promise<boolean | null> {
 
 async function prepareRuntimeConfiguration(): Promise<void> {
   if (!configuredRuntime) throw new Error("runtime_manifest_unreadable");
+  if (configuredRuntime.manifest.runtime_kind === "standalone") return;
   if (existsSync(runtimeEnvironmentPath)) {
     assertRuntimeConfig(runtimeEnvironmentPath);
     if (app.isPackaged) {
@@ -1854,7 +1920,8 @@ async function initializeDesktopRuntimeOnce(): Promise<void> {
   if (!runtimeManager) {
     const activeClient = client;
     const projectOverride = desktopProjectOverride();
-    runtimeManager = new DesktopRuntimeManager({
+    const RuntimeManager = configuredRuntime.manifest.runtime_kind === "standalone" ? StandaloneRuntimeManager : DesktopRuntimeManager;
+    runtimeManager = new RuntimeManager({
       runtime: configuredRuntime,
       environmentPath: runtimeEnvironmentPath,
       deviceId: getDeviceId(),
@@ -1986,6 +2053,35 @@ async function importLegacyRuntimeConfiguration(): Promise<boolean> {
 }
 
 function registerIpc(): void {
+  handleTrusted("desktop:select-attachment", async (_event, conversationId) => {
+    if (
+      typeof conversationId !== "string" ||
+      !/^[0-9a-f-]{36}$/iu.test(conversationId) ||
+      !client ||
+      !controlWindow
+    )
+      throw new Error("attachment_selection_invalid");
+    const result = await dialog.showOpenDialog(controlWindow, {
+      properties: ["openFile"],
+      title: "选择本次发送的附件",
+    });
+    if (result.canceled || result.filePaths.length !== 1) return null;
+    const filePath = result.filePaths[0]!;
+    const version =
+      "sha256:" +
+      createHash("sha256").update(readFileSync(filePath)).digest("hex");
+    const approval = await client.prepareAttachment(
+      conversationId,
+      filePath,
+      version,
+    );
+    return {
+      id: approval.id,
+      summary: approval.summary,
+      fileName: path.basename(filePath),
+    };
+  });
+
   handleTrusted("desktop:get-state", () => desktopState.get());
   handleTrusted("desktop:retry-core", retryDesktopRuntime);
   handleTrusted(
@@ -2063,7 +2159,7 @@ async function runSafeQuit(): Promise<void> {
   if (safeQuitStarted) return;
   safeQuitStarted = true;
   isQuitting = true;
-  stopped = true;
+  stopConnectorPolling();
   desktopState.update({
     phase: "quiescing",
     desktopConnected: false,
@@ -2171,6 +2267,11 @@ void app
             ? "runtime-manifest.json"
             : "runtime-manifest.source.json",
         );
+        if (DESKTOP_TEST_MODE && configuredRuntime.manifest.runtime_kind === "standalone") {
+          const testPort = process.env.JOBPILOT_STANDALONE_TEST_PORT;
+          if (!testPort || !/^1809[6-9]$/u.test(testPort)) throw new Error("standalone_test_port_invalid");
+          configuredRuntime.manifest.frontend_origin = `http://127.0.0.1:${testPort}`;
+        }
         frontendOrigin = configuredRuntime.manifest.frontend_origin;
         runtimeEnvironmentPath = app.isPackaged
           ? path.join(app.getPath("userData"), "runtime", ".env")
@@ -2215,6 +2316,7 @@ void app
           availableActions: ["retry", "quit"],
         });
       },
+      configuredRuntime?.manifest.runtime_kind === "standalone" ? bootstrapUrl : undefined,
     );
     desktopState.subscribe((state) => {
       desktopWindowPresenter.present(state);
@@ -2372,7 +2474,7 @@ void app
           });
           console.error(`LIVE_SEND_SMOKE=${status.toUpperCase()}:${safe}`);
           if (status === "unknown") {
-            stopped = true;
+            stopConnectorPolling();
             connectorState = "stopped";
             connector?.takeOver();
             return;
@@ -2426,7 +2528,7 @@ app.on("second-instance", () => {
 
 app.on("before-quit", () => {
   isQuitting = true;
-  stopped = true;
+  stopConnectorPolling();
   connector?.stop();
   tray?.destroy();
   tray = null;

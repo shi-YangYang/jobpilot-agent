@@ -25,6 +25,7 @@ async function inspect() {
 
 <template>
   <section class="page-stack">
+    <header class="page-heading"><h1>开发者工具</h1></header>
     <el-alert
       title="开发者模式"
       description="只读维护工具仅在本次进程中可用，不会启用额外写动作、凭证或通用网络访问。"

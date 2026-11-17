@@ -321,7 +321,7 @@ test("G4 verification proves the complete synthetic product boundary", async ({
   await page.goto("/automation/pipeline");
   await expect(page.getByText("后端工程师").first()).toBeVisible();
   await page.goto("/automation/calendar");
-  await expect(page.getByText("pending").first()).toBeVisible();
+  await expect(page.getByText("待确认", { exact: true }).first()).toBeVisible();
   await page.goto("/automation/conversations");
   await expect(
     page.getByText("SYNTHETIC_G4_PRIVATE_RESUME", { exact: false }),

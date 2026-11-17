@@ -172,6 +172,20 @@ export class BackendClient {
     });
   }
 
+  async prepareAttachment(
+    conversationId: string,
+    filePath: string,
+    version: string,
+  ): Promise<{ id: string; summary: string }> {
+    return this.authenticated(
+      `/api/automation/conversations/${conversationId}/attachment-approval`,
+      {
+        method: "POST",
+        body: JSON.stringify({ file_path: filePath, file_version: version }),
+      },
+    );
+  }
+
   async notifications(): Promise<SafeNotification[]> {
     return this.authenticated("/api/companion/notifications");
   }

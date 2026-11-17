@@ -108,6 +108,29 @@ describe("desktop product navigation identity", () => {
     );
   });
 
+  it("returns a failed standalone backend to the recoverable bootstrap", async () => {
+    const loadFrontend = vi.fn(async () => undefined);
+    const state = new DesktopStateController(false);
+    const presenter = new DesktopWindowStatePresenter(
+      {
+        isDestroyed: () => false,
+        currentUrl: () => frontendOrigin + "/pipeline",
+        sendState: () => undefined,
+        loadFrontend,
+      },
+      frontendOrigin,
+      false,
+      () => undefined,
+      "file:///jobpilot/bootstrap.html",
+    );
+    presenter.present(
+      state.update({ phase: "recoverable_error", errorCode: "backend_exited" }),
+    );
+    expect(loadFrontend).toHaveBeenCalledWith(
+      "file:///jobpilot/bootstrap.html",
+    );
+  });
+
   it("navigates bootstrap or untrusted content to the trusted origin only once", async () => {
     let resolveNavigation: (() => void) | undefined;
     let url = "file:///jobpilot/src/bootstrap.html";

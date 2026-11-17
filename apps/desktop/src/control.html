@@ -11,34 +11,36 @@
     <style>
       :root {
         font-family: "Microsoft YaHei", sans-serif;
-        color: #e2e8f0;
-        background: #0f172a;
+        color: #243247;
+        background: #f6f8fb;
       }
       body {
         margin: 0;
-        padding: 20px;
+        padding: 28px;
+        max-width: 720px;
+        margin: 0 auto;
       }
       h1 {
         margin: 0 0 8px;
         font-size: 22px;
       }
       p {
-        color: #94a3b8;
+        color: #728094;
         line-height: 1.5;
       }
       #status {
         padding: 12px;
-        border: 1px solid #334155;
+        border: 1px solid #e6eaf0;
         border-radius: 8px;
-        background: #111c31;
-        color: #bfdbfe;
+        background: #edf2fc;
+        color: #3067d6;
       }
       #diagnostic-result {
         min-height: 20px;
         margin: 10px 0 0;
         white-space: pre-wrap;
         overflow-wrap: anywhere;
-        color: #a7f3d0;
+        color: #067647;
       }
       .grid {
         display: grid;
@@ -52,21 +54,22 @@
         width: 100%;
         min-height: 38px;
         border-radius: 7px;
-        border: 1px solid #475569;
+        border: 1px solid #dbe1e9;
         padding: 8px 10px;
       }
       input {
-        background: #111827;
-        color: #f8fafc;
+        background: #fff;
+        color: #243247;
       }
       button {
         cursor: pointer;
-        background: #2563eb;
+        background: #3067d6;
         color: white;
         font-weight: 700;
       }
       button.secondary {
-        background: #1e293b;
+        background: #e9edf4;
+        color: #465469;
       }
       button.danger {
         background: #b91c1c;
@@ -78,10 +81,23 @@
         display: flex;
         align-items: center;
         gap: 8px;
-        color: #cbd5e1;
+        color: #465469;
       }
       label input {
         width: auto;
+      }
+      button:focus-visible,
+      input:focus-visible {
+        outline: 2px solid #3067d6;
+        outline-offset: 3px;
+      }
+      @media (max-width: 480px) {
+        body {
+          padding: 18px;
+        }
+        .grid {
+          grid-template-columns: 1fr;
+        }
       }
     </style>
   </head>

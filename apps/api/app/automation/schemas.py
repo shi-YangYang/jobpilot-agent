@@ -193,6 +193,8 @@ class AttachmentPayload(AutomationModel):
     file_path: str = Field(min_length=1, max_length=1000)
     file_version: str = Field(min_length=1, max_length=120)
     recipient_reference: str = Field(min_length=1, max_length=300)
+    conversation_id: UUID | None = None
+    recipient_identity: str | None = None
 
 
 class ActionRequest(AutomationModel):
@@ -303,8 +305,9 @@ class ApprovalDecision(AutomationModel):
     decision: Literal["approved", "rejected"]
 
 
-class AttachmentApprovalRequest(AttachmentPayload):
-    pass
+class AttachmentApprovalRequest(AutomationModel):
+    file_path: str = Field(min_length=1, max_length=1000)
+    file_version: str = Field(pattern=r"^sha256:[0-9a-f]{64}$")
 
 
 class CalendarEventRead(AutomationModel):

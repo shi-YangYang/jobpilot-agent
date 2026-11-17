@@ -133,7 +133,7 @@ class FakeProvider:
         if intent == "location" and not sensitive:
             profile = cast(dict[str, Any], payload.get("profile", {}))
             preferences = cast(dict[str, Any], profile.get("preferences", {}))
-            locations = cast(dict[str, Any], preferences.get("locations", {}))
+            locations = cast(dict[str, Any], preferences.get("locations") or {})
             values = locations.get("value")
             if isinstance(values, list) and values and isinstance(values[0], str):
                 proposed_reply = f"我的地点偏好是{values[0]}。"

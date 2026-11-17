@@ -12,12 +12,12 @@ JobPilot-Agent 面向中文软件工程与 AI 工程岗位求职者，提供证�
 | --- | --- |
 | `apps/web/` | Vue 产品界面、路由、API 客户端与组件测试 |
 | `apps/api/app/` | FastAPI API、岗位评估、自动化业务规则与持久化 |
-| `apps/api/migrations/`、`apps/api/tests/` | Alembic 迁移与后端测试 |
-| `apps/desktop/` | Electron 桌面入口、Docker 编排、BOSS 专用窗口与 Connector |
+| `apps/api/migrations/`、`apps/api/migrations_sqlite/`、`apps/api/tests/` | 旧 PostgreSQL 与桌面 SQLite 的 Alembic 迁移、后端测试 |
+| `apps/desktop/` | Electron 桌面入口、内置后端生命周期、BOSS 专用窗口与 Connector |
 | `tests/e2e/` | Web 全栈端到端测试；桌面测试继续使用 `apps/desktop/` 内现有设施 |
 | `scripts/`、`compose*.yaml`、`.github/workflows/` | 运维、分层验证、隔离环境和 CI/发布 |
 | `constitution/` | 项目使命、路线图、跨功能技术基线 |
-| `specs/spec-NNN-short-name/` | 需求、计划、实施报告与验收记录 |
+| `specs/spec-NNN-short-name/` | 仅一个 `spec.md`：需求、批准、实施要点和交付结果 |
 | `.ai/` | 项目记忆、决策、规则、工作流与交接模板 |
 | `docs/` | 项目使用与技术文档 |
 
@@ -30,12 +30,12 @@ JobPilot-Agent 面向中文软件工程与 AI 工程岗位求职者，提供证�
 1. 本文件；
 2. `constitution/mission.md`、`roadmap.md`、`tech-stack.md`；
 3. `.ai/PROJECT_MEMORY.md`；
-4. 当前 Spec、Plan、相关有效 Decision、当前交接和最新验收记录；
+4. 当前 Spec（含实施要点与交付结果）、相关有效 Decision、当前交接消息和最新验收反馈；
 5. 本次任务适用的 `.ai/rules/` 与 `.ai/workflows/`。
 
 初次熟悉项目时，还应阅读 README，并结合代码、依赖清单、锁文件、构建和 CI 配置核对。README 与项目记忆是索引和摘要，不能覆盖已批准 Spec、有效决策或最新验收证据。
 
-同一逻辑任务内，已读取且未变化的文件不得重复全文读取。实施、返工和验收 Agent 只读取本文件、当前 Spec/Plan、当前交接、PROJECT_MEMORY 当前状态，以及交接精确列出的规则、代码和测试。返工聚焦最新失败项、仍有效的证据和本轮改动，不要求通读无关宪章、完整历史或已经合并删除的报告。
+同一逻辑任务内，已读取且未变化的文件不得重复全文读取。实施、返工和验收 Agent 只读取本文件、当前 Spec、当前交接消息、PROJECT_MEMORY 当前状态，以及交接精确列出的规则、代码和测试。返工聚焦最新失败项、仍有效的证据和本轮改动，不要求通读无关宪章、完整历史或已经合并删除的报告。
 
 不得把未写入仓库的对话记忆视为项目事实。用户最新决定应同步到对应 Spec、Decision 或现有任务记录，不凭空补全缺失状态。
 
@@ -62,7 +62,7 @@ JobPilot-Agent 面向中文软件工程与 AI 工程岗位求职者，提供证�
 - 智能体不得自行将 `Draft` 改为 `Approved`；批准记录必须来自用户明确决定；
 - 需求目标、范围、业务规则、技术边界和验收标准存在关键歧义时，先澄清，不创建实施 Agent；已明确的信息不重复询问；
 - 行为变化必须先更新 Spec。扩大已批准范围或改变验收标准须再次取得用户确认；
-- Plan 说明实现方式，不替代需求批准，也不得静默降低验收标准；
+- Plan 阶段在当前 `spec.md` 的“实施要点”中说明实现方式，不另建文件，不替代需求批准，也不得静默降低验收标准；
 - 只有完成对应验收闭环后才能标记 `Implemented`，未执行或受阻的检查不能记作 PASS；
 - 用户明确要求的静态初始化、文档整理和不改变业务行为的维护可直接执行，不机械创建新 Spec。
 
@@ -94,23 +94,23 @@ JobPilot-Agent 面向中文软件工程与 AI 工程岗位求职者，提供证�
 
 ## 5. 规格、交接与结果记录
 
-沿用现有模板和文件名，不为小任务另建重复过程文档：
+每个功能目录在所有阶段都只保留一个 `spec.md`，使用现有 [模板](specs/_template/spec.md)：
 
-- `spec.md`：背景、目标、非目标、当前与目标行为、`FR-*`、`NFR-*`、边界、兼容性、`AC-*`、开放问题和批准记录；
-- `plan.md`：涉及模块、数据流、接口与迁移、实施顺序、风险、回滚和适用检查；
-- `implementation-report.md`：变更、需求映射、实际验证、未执行项、限制和未完成事项；
-- `acceptance.md`：PASS/FAIL/BLOCKED、逐项 AC 证据、风险级别、检查范围、缺陷和返工要求；
-- 必要时使用当前交接和 `rework-N.md`，保留有效证据，避免复制完整历史。
+- 需求部分保留背景、目标、非目标、`FR-*`、`NFR-*`、边界、兼容性、`AC-*`、开放问题和用户批准记录；
+- “实施要点”按风险记录涉及模块、接口、迁移、适用检查和回滚方式，即本文件所称 Plan；
+- “交付结果”记录日期、PASS/FAIL/BLOCKED、执行角色、验收覆盖、关键证据、限制和未完成项；进行中只保留当前状态与待办，完成后收敛为最终结论。
 
-交接基于 [.ai/prompts/task-handoff.md](.ai/prompts/task-handoff.md)，必须给出角色、目标、已批准范围、相关事实、精确文件、允许改动范围、非目标、当前 Git 修改、验收标准、规范命令及期望输出。涉及运行环境时补充 Compose project、端口、Volume、Worker、候选产物和 G4 所有者。
+不生成独立的 `plan.md`、`implementation-report.md`、`acceptance.md`、交接或 `rework-N.md`，也不将它们搬到其他目录。不得在 Spec 中追加逐轮实施、返工和验证流水。
 
-验证账本记录检查、输入范围、实际结果、证据和失效条件。报告只写实际执行结果，不以测试数量代替覆盖，也不把代码路径或预期行为当作运行证据。
+交接基于 [.ai/prompts/task-handoff.md](.ai/prompts/task-handoff.md)，作为消息传递，给出角色、目标、已批准范围、相关事实、精确文件、允许改动范围、非目标、当前 Git 修改、验收标准、规范命令及期望输出。涉及运行环境时补充端口、数据目录或 Volume、Worker、候选产物和 G4 所有者。
+
+实施与验收反馈通过 Agent 消息返回，协调 Agent 将必要结论更新到 Spec。原始日志、截图和机器可读验证账本保留在既有证据位置；Spec 只记录关键结果、索引和失效条件。只写实际执行结果，不以测试数量代替覆盖，也不把代码路径或预期行为当作运行证据。
 
 影响产品范围、架构、数据、安全、费用、接口或长期维护的重要决定写入 `.ai/decisions/DEC-NNN-short-name.md`。小型维护的必要说明放在现有文件或交付中，不强制创建长篇决策报告。
 
 ## 6. 技术与代码边界
 
-- 正式桌面入口为 Windows Electron，承载现有 Vue 产品；FastAPI、PostgreSQL、Nginx/Vue 和 LLM Workflow 保留 Docker 业务核心。Electron 通过受控 API 访问业务核心，不直连数据库；
+- 按 [Spec 006](specs/spec-006-standalone-desktop/spec.md) 和 [DEC-019](.ai/decisions/DEC-019-standalone-sqlite-desktop.md)，当前桌面为 Electron + 内置 Python/FastAPI、Vue 和 SQLite，不依赖 Docker。业务与持久工作流检查点使用独立 SQLite 文件；Electron 通过受控 API 访问后端，不直连数据库。Docker/PostgreSQL 保留用于开发、既有 CI 和旧数据迁移；
 - 前端沿用 Vue 3、TypeScript strict、Vite、Vue Router、Pinia、TanStack Vue Query、Element Plus 和生成的 OpenAPI 客户端；后端沿用 Python 类型提示、FastAPI、Pydantic、SQLAlchemy、Alembic 和异步数据库访问；
 - Node.js、Python、Electron 和工具链版本以版本文件、依赖清单、锁文件及已批准 Plan 为准，不无故升级或重建锁文件；
 - 后端按业务能力保持模块化单体。路由、服务、ORM 与 API Schema 职责分开；每个请求或任务独立使用 AsyncSession，事务边界明确；
@@ -138,10 +138,10 @@ JobPilot-Agent 面向中文软件工程与 AI 工程岗位求职者，提供证�
 - 用户亲自登录、处理验证码和风控。不得保存账号密码、读取日常浏览器登录态、导出 Cookie、绕过平台控制或使用后台无头持续抓取；
 - [DEC-016](.ai/decisions/DEC-016-boss-same-origin-readonly-api.md) 仅允许列明的三个 BOSS 同源只读 GET，复用当前专用 Session，校验 Schema、数量与身份，不提供通用代理或写接口；结构、身份、登录态或结果不确定时失败关闭；
 - 消息正文按既有 AES-GCM 方案加密。禁止在代码、测试、日志、报告或安装包保存真实简历、联系方式、消息、JD、令牌、API Key、Cookie 或 userData；示例和验收仅使用合成数据；
-- Electron 仅管理 JobPilot 自有 Compose project。关闭主窗口进入托盘；显式退出按既有顺序停止新动作、收口在途动作、撤销连接并停止自有服务，保留数据库 Volume、配置和 BOSS Session；
+- Electron 只管理自己启动的内置后端；旧 Docker 模式也只管理 JobPilot 自有 Compose project。关闭主窗口进入托盘；显式退出按既有顺序停止新动作、收口在途动作、撤销连接并停止自有服务，保留数据库文件、旧 Volume、配置和 BOSS Session；
 - 正式流程使用自动连接，开发者诊断仅在当次启动参数 `--developer-mode` 下开放，不扩大写权限；
 - 真实 G5 是只读验证；真实 G6 是用户精确授权的单动作 Smoke。历史真实发送不构成再次发送授权，不得为回归测试重复真实发送；
-- Windows 11 x64 是当前已批准桌面交付平台；macOS/Linux、代码签名和自动更新不能未经批准宣称已交付；
+- 用户已批准 Spec 006 本轮先交付 macOS arm64；Windows 独立版及 Windows 11 x64 实机验证后续单独完成。旧 Windows Docker 版证据不能用于宣称新版通过；其他平台、代码签名、公证和自动更新不能未经验证宣称已交付；
 - 不读取或输出真实 `.env` 内容来展示配置；前端和日志只显示必要的配置状态。删除用户数据、恢复数据库、生产操作、密钥轮换、付费资源和不可逆操作须取得具体授权。
 
 ## 8. 验证与停止规则
@@ -178,9 +178,9 @@ G0～G4 是规范入口分层，不是每次修改的必跑清单。先用上表
 - 高风险行为和缺陷按规模定义不变量，考虑原始复现、语义边界、同类模式、持久化副作用与相关环境。阻塞性 G1 未通过前禁止进入相关 G2/G3/G4；
 - 独立验收复用规范测试设施，以不同数据和断言取证，不临时重建框架；未失效的有效 G2/G3 证据直接复用；返工只复测失败项及受影响依赖。
 
-Spec 003 的规范入口为 `scripts/preflight-spec003.ps1`、`scripts/test-spec003.ps1`、`scripts/accept-spec003.ps1`，参数和适用 Gate 见对应 [Plan](specs/spec-003-unified-desktop-experience/plan.md)。其他任务使用其 Plan 和现有 CI 的同一入口或严格等价命令，不复制整套历史检查。
+Spec 003 的规范入口为 `scripts/preflight-spec003.ps1`、`scripts/test-spec003.ps1`、`scripts/accept-spec003.ps1`，参数和适用 Gate 见其 [实施要点与维护入口](specs/spec-003-unified-desktop-experience/spec.md#实施要点与维护入口)。其他任务使用 Spec 中的规范入口和现有 CI 的同一入口或严格等价命令，不复制整套历史检查。
 
-数据库集成测试使用真实 PostgreSQL，不以 SQLite 代替；普通模型测试使用 Fake Provider。测试使用隔离 Compose project、Volume、userData 和 Worker，不连接主数据库或真实 BOSS 账号；开发与运行镜像使用不同明确 tag。清理只影响本轮拥有的资源，不删除用户数据或其他项目资源。
+数据库集成测试使用实际产品方言：独立桌面使用真实文件 SQLite，旧 PostgreSQL 路径及迁移来源使用真实 PostgreSQL，不能互相替代证据。普通模型测试使用 Fake Provider。测试使用隔离数据库目录、userData、Worker，涉及容器时使用隔离 Compose project/Volume，不连接主数据库或真实 BOSS 账号；开发与运行镜像使用不同明确 tag。清理只影响本轮拥有的资源，不删除用户数据或其他项目资源。
 
 详细机制见 [执行效率规则](.ai/rules/execution-efficiency.md)、[测试规则](.ai/rules/testing.md)、[DEC-012](.ai/decisions/DEC-012-evidence-driven-execution-efficiency.md) 和 [DEC-013](.ai/decisions/DEC-013-invariant-driven-defect-closure.md)，按本节限定的风险范围应用。
 
@@ -193,7 +193,7 @@ README 是面向使用者的入口，优先说明项目用途、安装、配置�
 - 文档只描述已有证据支持的能力，规划与历史验收明确标注；命令、链接、版本和截图须与相关代码及配置一致；
 - 不虚构性能、兼容性、发布状态、素材或徽章；不为装饰生成图片；README 默认用文字说明架构，只有用户明确要求才制作指定图表；
 - 若用户要求双语版本，维护清晰的语言切换和两版核心信息一致性；
-- 执行中只更新当前 Spec、交接/报告与必要的 PROJECT_MEMORY 状态；最终 PASS、实际范围变化或运行时交接时，再同步受影响的外部文档；
+- 执行中只更新当前 Spec 和必要的 PROJECT_MEMORY 状态，通过消息交接和反馈；最终 PASS、实际范围变化或运行时交接时，再同步受影响的外部文档；
 - 复用现有记录，避免重复过程日志，不因整理文档删除模型、数据、运行证据、备份或用户文件。
 
 ## 10. Git 与发布
@@ -214,6 +214,6 @@ CI 沿用 `.github/workflows/ci.yml`：PR 与 main 执行既有质量检查，�
 
 Codex/GPT 与 OpenCode/DeepSeek 切换不改变角色、权限、SDD 状态、验证证据或用户授权。恢复时先核对当前阶段、活动 Agent、未处理报告、工作区修改、Git 授权和待办，从断点继续；普通追问不代表取消任务，不因交接重做已完成工作。
 
-交接前同步 `.ai/PROJECT_MEMORY.md`、当前 Spec 状态、任务交接、实施报告和最新验收结果；接手方按本文件及 [.ai/prompts/context-recovery.md](.ai/prompts/context-recovery.md) 恢复。不得在项目记忆中写入敏感数据或把临时推测当作稳定事实。
+交接前将当前状态、未解决问题、有效证据索引和最新验收结论写回当前 Spec，并同步 `.ai/PROJECT_MEMORY.md` 的任务摘要；临时交接通过消息传递，不另建文件。接手方按本文件及 [.ai/prompts/context-recovery.md](.ai/prompts/context-recovery.md) 恢复。不得在项目记忆中写入敏感数据或把临时推测当作稳定事实。
 
 最终回复简洁说明：完成了什么、主要文件及行为变化、风险级别和实际验证、未执行项及直接相关限制、必要的 Git 状态。没有通过的检查不能写成通过，历史验收不能写成本次实测。满足第 8 节停止条件后结束，不追加无关检查或过程文档。

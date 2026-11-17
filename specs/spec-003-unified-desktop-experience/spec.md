@@ -14,6 +14,8 @@ related_decisions:
 
 # Spec 003：统一桌面使用体验
 
+> 本文保留当时批准的需求。当前导航/投递阶段见[Spec005](../spec-005-product-simplification/spec.md)，独立桌面及数据库运行方式见[Spec006](../spec-006-standalone-desktop/spec.md)；历史PASS只覆盖当时验证范围。
+
 ## 问题
 
 当前产品同时暴露独立 Web 应用、Electron Companion 控制页和 BOSS 自动化窗口。用户需要理解 Docker、Web、Companion、配对、只读诊断、手动同步和自动化浏览器之间的关系，才能完成一次正常使用，入口和状态分散。
@@ -272,3 +274,24 @@ Backend/PostgreSQL MUST 继续作为业务状态事实来源。Electron 渲染�
 - 批准日期：2026-08-28；
 - 批准范围：Spec 003 全部功能需求、非功能需求、验收标准及 Q-001～Q-006 的已确认选择；
 - 备注：用户于 2026-08-28 明确回复“批准”。Spec 可以进入 Technical Plan，行为范围变更仍需先回到 Spec 并重新确认。
+
+## 实施要点与维护入口
+
+- Electron 管理主窗口、独立 BOSS Session、认证、托盘和自有服务。启动先核对服务身份与端口，再显示产品；失败提供恢复动作。
+- Preload 仅提供受控桥接，IPC核对可信主窗口和来源；开发者模式只在当次启动开放只读诊断。退出先停止新动作、收口在途动作、撤销连接，再关闭自有服务，保留数据和Session。
+- 下列入口针对本规格的历史 Windows/Docker 运行方式；当前独立桌面见 Spec006。
+
+| 用途 | 命令 |
+| --- | --- |
+| 环境预检 | `pwsh -NoProfile -File scripts/preflight-spec003.ps1 -Role implementation -ProjectName jobpilot-spec003-impl` |
+| 定向检查 | `pwsh -NoProfile -File scripts/test-spec003.ps1 -Gate runtime`；同入口支持`auth`、`ui`、`lifecycle`，认证检查带隔离`-ProjectName` |
+| 相关组件/构建 | `scripts/test-spec003.ps1 -Gate components`或`-Gate contract-build`，带隔离`-ProjectName` |
+| 安装包流程 | `pwsh -NoProfile -File scripts/accept-spec003.ps1 -ProjectName jobpilot-spec003-acceptance -CandidatePath <absolute-path>` |
+
+按改动风险选择检查，不把此表当作每次必跑清单。
+
+## 交付结果
+
+2026-08-30 最终 **PASS**，AC-001～010覆盖主入口、开发者模式、隔离、端口冲突恢复、首次引导、旧数据/密钥升级、托盘与安全退出。Windows 11 x64安装包的7次启动、11个合成场景通过；合成写入3次，真实BOSS写入0。错误密钥失败关闭，正确密钥升级保留旧数据。
+
+前序独立验收提供缺陷与有效证据；用户随后明确授权协调者直接修复简单验收脚本，最终固定组合由协调者执行规范端到端入口。这一角色例外保留，不能将最后运行称为新的独立验收。Windows 包未签名。

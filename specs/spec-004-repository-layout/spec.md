@@ -92,7 +92,7 @@ README 优先说明产品用途、源码启动、首次使用、配置与目录�
 
 本次涉及三套应用、构建和发布路径，按 **S3** 处理。批准后由 Plan 固定检查入口和隔离环境，按“路径/资源探针 → 受影响构建与契约 → 必要关键闭环”验证，不为了目录移动机械重跑全部历史门禁。
 
-当前宿主为 macOS，可见 Docker、Node 和 pnpm；本次调研尚未执行 Docker 健康检查，也未确认 PowerShell/Windows 验收环境。实施前完成 G0，缺失的运行证据如实记录，不以静态审阅冒充 Windows packaged 验证。
+实施宿主为macOS；Windows/PowerShell边界见下方交付结果。
 
 ## 批准记录
 
@@ -100,6 +100,12 @@ README 优先说明产品用途、源码启动、首次使用、配置与目录�
 - 批准目录映射、FR-001～FR-005、AC-001～AC-008、兼容性及验证边界；无剩余关键产品问题。
 - 实施完成后独立验收；本地 commit 已获本轮任务授权，不推送远端。
 
-## 完成记录
+## 实施要点
 
-2026-11-16 完成迁移并通过[独立验收](acceptance.md)。API/Web 构建、契约和桌面路径检查通过；关键 Web 流程在隔离生产栈与本机 Chromium 上通过。Windows 安装包、PowerShell 和 CI runner 未实跑，平台偏差详见验收记录。
+源码迁到`apps/api`、`apps/web`、`apps/desktop`；同步Compose构建上下文与挂载、OpenAPI生成目标、桌面资源定位、脚本和CI工作目录。容器内路径、服务名、端口、数据卷、API及Session身份保持；旧规格中的backend/frontend/companion源码路径按本规格映射阅读。回滚目录和配置必须成组进行，不能只回退源码路径。
+
+## 交付结果
+
+2026-11-16 独立验收 **PASS**，AC-001～008覆盖目录、配置、契约、桌面资源、脚本/CI和文档。160个文件完成迁移，锁文件及契约保持；相关API/Web构建、桌面路径检查、隔离生产栈及关键Web流程通过。
+
+端到端使用macOS本机Chromium访问迁移后生产镜像，不等同CI runner镜像或Windows packaged验证。Windows安装包、PowerShell parser和CI runner未实跑。未读取真实配置或使用真实BOSS；本次文档整理不重跑历史验收。

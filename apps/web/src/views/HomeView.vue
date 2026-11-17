@@ -1,20 +1,48 @@
 <script setup lang="ts">
+import { labelFor, applicationStages, positionStageLabel } from '../presentation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { ElMessage } from 'element-plus'
-import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, watch, computed } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
 
 import { createEvaluation, getPositions } from '../api/client'
 
+import StatsView from './StatsView.vue'
+const route = useRoute()
 const router = useRouter()
+const tab = computed({
+  get: () => String(route.query.tab ?? 'favorites'),
+  set: (value) => {
+    void router.replace({ query: { ...route.query, tab: value } })
+  },
+})
+const search = ref(String(route.query.query ?? ''))
+const page = ref(1)
+watch([tab, search], () => {
+  page.value = 1
+})
 const queryClient = useQueryClient()
 const showCreate = ref(false)
 const jdText = ref('')
 const statusFilter = ref('')
+watch(statusFilter, () => {
+  page.value = 1
+})
 
+const unknownPositions = useQuery({
+  queryKey: ['positions', 'unknown-count'],
+  queryFn: () => getPositions(undefined, 'unknown'),
+})
 const positions = useQuery({
-  queryKey: ['positions', statusFilter],
-  queryFn: () => getPositions(statusFilter.value || undefined),
+  queryKey: ['positions', statusFilter, tab, search, page],
+  queryFn: () =>
+    getPositions(
+      undefined,
+      tab.value === 'stats' ? undefined : (tab.value as 'favorites'),
+      tab.value === 'applications' ? (statusFilter.value as 'applied') || undefined : undefined,
+      search.value,
+      page.value,
+    ),
 })
 
 const createMutation = useMutation({
@@ -28,34 +56,42 @@ const createMutation = useMutation({
   onError: (error) => ElMessage.error(error.message),
 })
 
-const statusOptions = [
-  ['', '全部状态'],
-  ['saved', '已保存'],
-  ['planned', '计划投递'],
-  ['applied', '已投递'],
-  ['chatting', '沟通中'],
-  ['interviewing', '面试中'],
-  ['offered', '已获 Offer'],
-  ['rejected', '已拒绝'],
-  ['withdrawn', '已放弃'],
-  ['closed', '岗位关闭'],
-]
+const statusOptions = [['', '全部阶段'], ...applicationStages]
 </script>
 
 <template>
   <section>
     <header class="page-heading">
       <div>
-        <h1>岗位评估</h1>
-        <p class="subtle">保存 JD，用证据判断匹配、冲突和未知信息。</p>
+        <h1>岗位</h1>
       </div>
-      <el-button type="primary" size="large" @click="showCreate = true">分析新岗位</el-button>
+      <el-button type="primary" size="large" @click="showCreate = true">添加岗位</el-button>
     </header>
 
-    <div class="card">
+    <el-tabs v-model="tab"
+      ><el-tab-pane label="收藏" name="favorites" /><el-tab-pane
+        label="投递"
+        name="applications" /><el-tab-pane label="归档" name="archived" /><el-tab-pane
+        v-if="tab === 'unknown' || (unknownPositions.data.value?.total ?? 0) > 0"
+        label="待核对"
+        name="unknown" /><el-tab-pane label="统计" name="stats"
+    /></el-tabs>
+    <StatsView v-if="tab === 'stats'" />
+    <div v-else class="card">
       <div class="toolbar">
-        <span>筛选：</span>
-        <el-select v-model="statusFilter" style="width: 180px">
+        <el-input
+          v-model="search"
+          aria-label="搜索岗位或公司"
+          placeholder="搜索岗位或公司"
+          clearable
+        />
+        <el-select
+          v-if="tab === 'applications'"
+          v-model="statusFilter"
+          aria-label="筛选岗位状态"
+          placeholder="全部状态"
+          style="width: 180px"
+        >
           <el-option
             v-for="item in statusOptions"
             :key="item[0]"
@@ -65,36 +101,56 @@ const statusOptions = [
         </el-select>
       </div>
       <div v-if="positions.isLoading.value" class="empty"><el-skeleton :rows="4" animated /></div>
-      <div v-else-if="!positions.data.value?.items.length" class="empty">
-        <p>还没有岗位记录。</p>
-        <el-button type="primary" @click="showCreate = true">粘贴第一份 JD</el-button>
-      </div>
+      <el-result
+        v-else-if="positions.isError.value"
+        icon="error"
+        title="岗位加载失败"
+        :sub-title="positions.error.value?.message"
+      >
+        <template #extra><el-button @click="positions.refetch()">重新加载</el-button></template>
+      </el-result>
+      <el-empty v-else-if="!positions.data.value?.items.length" description="暂无岗位" />
       <div v-else>
         <router-link
-          v-for="position in positions.data.value.items"
+          v-for="position in positions.data.value?.items"
           :key="position.id"
           class="position-row"
           :to="`/positions/${position.id}`"
         >
           <div>
-            <div class="position-title">{{ position.title || '正在解析岗位' }}</div>
+            <div class="position-title">{{ position.title || '未命名岗位' }}</div>
             <div class="meta">
               {{
-                [position.company, position.location].filter(Boolean).join(' · ') || '等待分析信息'
+                [position.company, position.location].filter(Boolean).join(' · ') ||
+                '暂无公司与地点信息'
               }}
             </div>
           </div>
-          <span class="status-word">{{ position.application_status }}</span>
+          <span v-if="position.latest_score != null" class="meta"
+            >{{ position.latest_score }} 分 ·
+            {{ labelFor(position.recommendation ?? 'unknown') }}</span
+          >
+          <span v-if="tab !== 'favorites'" class="status-word">{{
+            positionStageLabel(position.application_status)
+          }}</span>
         </router-link>
       </div>
     </div>
 
+    <el-pagination
+      v-if="tab !== 'stats' && (positions.data.value?.total ?? 0) > 20"
+      v-model:current-page="page"
+      :total="positions.data.value?.total ?? 0"
+      :page-size="20"
+      layout="prev, pager, next"
+    />
     <el-dialog v-model="showCreate" title="粘贴职位描述" width="min(720px, 94vw)">
       <p class="subtle" style="margin-bottom: 14px">
         请保留岗位名称、职责、要求、地点和薪资等原文。
       </p>
       <el-input
         v-model="jdText"
+        aria-label="职位描述"
         type="textarea"
         :rows="14"
         maxlength="30000"
@@ -108,7 +164,7 @@ const statusOptions = [
           :loading="createMutation.isPending.value"
           :disabled="createMutation.isPending.value || !jdText.trim()"
           @click="createMutation.mutate()"
-          >创建评估</el-button
+          >开始分析</el-button
         >
       </template>
     </el-dialog>

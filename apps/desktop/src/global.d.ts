@@ -11,6 +11,9 @@ export interface DesktopBridge {
   subscribeState(listener: (state: DesktopState) => void): () => void;
   retryCore(): Promise<void>;
   importLegacyConfig(): Promise<boolean>;
+  selectAttachment(
+    conversationId: string,
+  ): Promise<{ id: string; summary: string; fileName: string } | null>;
   openBoss(): Promise<void>;
   takeOverBoss(): Promise<void>;
   clearBossSession(): Promise<void>;
@@ -32,6 +35,9 @@ declare global {
       openBossReadOnly(): Promise<void>;
       inspectBossReadOnly(): Promise<ReadOnlyDiagnosticSummary>;
       syncBossReadOnly(): Promise<ReadOnlySyncSummary>;
+      selectAttachment(
+        conversationId: string,
+      ): Promise<{ id: string; summary: string; fileName: string } | null>;
       openBoss(): Promise<void>;
       takeOver(): Promise<void>;
       clearSession(): Promise<void>;

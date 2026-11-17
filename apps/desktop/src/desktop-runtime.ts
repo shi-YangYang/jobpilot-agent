@@ -1,5 +1,8 @@
 import { spawn } from "node:child_process";
+import { accessSync, constants } from "node:fs";
 import net from "node:net";
+import os from "node:os";
+import path from "node:path";
 
 import type { PairingResponse } from "./contracts";
 import type { DesktopStateController } from "./desktop-state";
@@ -52,6 +55,35 @@ const safeMessages: Record<string, string> = {
     "桌面服务连接失败。请重试；业务数据不会被删除。",
 };
 
+function isExecutable(file: string): boolean {
+  try {
+    accessSync(file, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function resolveDockerExecutable(
+  platform: NodeJS.Platform = process.platform,
+  executableExists: (file: string) => boolean = isExecutable,
+): string {
+  if (platform !== "darwin") return "docker";
+  // Finder does not inherit the user's shell PATH. Prefer Docker Desktop's
+  // bundled CLI; its directory also contains the credential helpers.
+  const candidates = [
+    "/Applications/Docker.app/Contents/Resources/bin/docker",
+    path.join(
+      os.homedir(),
+      "Applications/Docker.app/Contents/Resources/bin/docker",
+    ),
+    path.join(os.homedir(), ".docker/bin/docker"),
+    "/usr/local/bin/docker",
+    "/opt/homebrew/bin/docker",
+  ];
+  return candidates.find(executableExists) ?? "docker";
+}
+
 export class SpawnProcessRunner implements ProcessRunner {
   run(
     file: string,
@@ -59,12 +91,23 @@ export class SpawnProcessRunner implements ProcessRunner {
     cwd: string,
     sensitive = false,
   ): Promise<ProcessResult> {
+    const executable = file === "docker" ? resolveDockerExecutable() : file;
+    const dockerEnvironment =
+      file === "docker" &&
+      process.platform === "darwin" &&
+      path.isAbsolute(executable)
+        ? {
+            ...process.env,
+            PATH: `${path.dirname(executable)}${path.delimiter}${process.env.PATH ?? "/usr/bin:/bin:/usr/sbin:/sbin"}`,
+          }
+        : undefined;
     return new Promise((resolve, reject) => {
-      const child = spawn(file, [...args], {
+      const child = spawn(executable, [...args], {
         cwd,
         shell: false,
         windowsHide: true,
         stdio: ["ignore", "pipe", "pipe"],
+        ...(dockerEnvironment ? { env: dockerEnvironment } : {}),
       });
       let stdout = "";
       let stderr = "";
@@ -233,6 +276,66 @@ export class DesktopRuntimeManager {
     throw new Error(code);
   }
 
+  private async canReuseHealthyCore(): Promise<boolean> {
+    try {
+      const result = await this.compose(["ps", "-q"], "core_identity_unknown");
+      const ids = result.stdout.trim().split(/\s+/u).filter(Boolean);
+      if (ids.length === 0) return false;
+      if (ids.some((id) => !/^[a-f0-9]{12,64}$/u.test(id))) throw new Error("core_identity_unknown");
+      const inspected = await this.runner.run(
+        "docker",
+        ["inspect", ...ids],
+        this.options.runtime.runtimeDirectory,
+      );
+      const containers = JSON.parse(inspected.stdout) as Array<{
+        Config: { Image: string; Labels: Record<string, string> };
+        Image: string;
+        State: { Running: boolean; Health?: { Status: string } };
+      }>;
+      const expected: Record<string, string> = {
+        backend: this.options.runtime.manifest.backend_image,
+        frontend: this.options.runtime.manifest.frontend_image,
+        db: "postgres:17.8-alpine",
+      };
+      if (!Array.isArray(containers) || containers.length !== ids.length) throw new Error("core_identity_unknown");
+      const seen = new Set<string>();
+      for (const container of containers) {
+        const service = container.Config.Labels["com.docker.compose.service"];
+        if (
+          !service ||
+          seen.has(service) ||
+          !expected[service] ||
+          container.Config.Labels["com.docker.compose.project"] !== this.project
+        )
+          throw new Error("core_identity_unknown");
+        seen.add(service);
+        if (
+          !container.State.Running ||
+          container.State.Health?.Status !== "healthy" ||
+          container.Config.Image !== expected[service]
+        )
+          return false;
+        const image = await this.runner.run(
+          "docker",
+          ["image", "inspect", expected[service]!, "--format", "{{.Id}}"],
+          this.options.runtime.runtimeDirectory,
+        );
+        if (image.stdout.trim() !== container.Image) return false;
+      }
+      if (seen.size !== 3) return false;
+      const port = await this.compose(
+        ["port", "frontend", "80"],
+        "port_in_use",
+      );
+      return (
+        port.stdout.trim() ===
+        `127.0.0.1:${String(parsePort(this.options.runtime.manifest.frontend_origin))}`
+      );
+    } catch {
+      throw new Error("core_identity_unknown");
+    }
+  }
+
   private async startOnce(): Promise<void> {
     this.options.state.update({
       phase: "checking_docker",
@@ -278,7 +381,8 @@ export class DesktopRuntimeManager {
       safeMessage: "正在启动 JobPilot 业务核心…",
     });
     try {
-      await this.compose(["up", "-d", "--wait"], "core_start_failed");
+      if (!(await this.canReuseHealthyCore()))
+        await this.compose(["up", "-d", "--wait"], "core_start_failed");
     } catch {
       this.fail("core_start_failed");
     }

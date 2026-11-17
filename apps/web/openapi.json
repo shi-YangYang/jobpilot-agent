@@ -444,6 +444,24 @@
         "title": "ApprovalRead",
         "type": "object"
       },
+      "ArchiveRequest": {
+        "properties": {
+          "restore_to": {
+            "anyOf": [
+              {
+                "enum": ["saved", "applied", "interviewing", "offered", "rejected"],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restore To"
+          }
+        },
+        "title": "ArchiveRequest",
+        "type": "object"
+      },
       "AttachmentApprovalRequest": {
         "properties": {
           "file_path": {
@@ -453,24 +471,29 @@
             "type": "string"
           },
           "file_version": {
-            "maxLength": 120,
-            "minLength": 1,
+            "pattern": "^sha256:[0-9a-f]{64}$",
             "title": "File Version",
-            "type": "string"
-          },
-          "recipient_reference": {
-            "maxLength": 300,
-            "minLength": 1,
-            "title": "Recipient Reference",
             "type": "string"
           }
         },
-        "required": ["file_path", "file_version", "recipient_reference"],
+        "required": ["file_path", "file_version"],
         "title": "AttachmentApprovalRequest",
         "type": "object"
       },
       "AttachmentPayload": {
         "properties": {
+          "conversation_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversation Id"
+          },
           "file_path": {
             "maxLength": 1000,
             "minLength": 1,
@@ -482,6 +505,17 @@
             "minLength": 1,
             "title": "File Version",
             "type": "string"
+          },
+          "recipient_identity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient Identity"
           },
           "recipient_reference": {
             "maxLength": 300,
@@ -2515,9 +2549,31 @@
       },
       "PositionDetail": {
         "properties": {
+          "application_stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Application Stage"
+          },
           "application_status": {
             "title": "Application Status",
             "type": "string"
+          },
+          "archived_from_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived From Status"
           },
           "company": {
             "anyOf": [
@@ -2593,6 +2649,17 @@
             ],
             "title": "Last Contact At"
           },
+          "latest_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Score"
+          },
           "latest_succeeded_job_id": {
             "anyOf": [
               {
@@ -2604,6 +2671,11 @@
               }
             ],
             "title": "Latest Succeeded Job Id"
+          },
+          "list_scope": {
+            "default": "unknown",
+            "title": "List Scope",
+            "type": "string"
           },
           "location": {
             "anyOf": [
@@ -2626,6 +2698,17 @@
               }
             ],
             "title": "Next Action"
+          },
+          "recommendation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recommendation"
           },
           "title": {
             "anyOf": [
@@ -2692,9 +2775,31 @@
       },
       "PositionSummary": {
         "properties": {
+          "application_stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Application Stage"
+          },
           "application_status": {
             "title": "Application Status",
             "type": "string"
+          },
+          "archived_from_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived From Status"
           },
           "company": {
             "anyOf": [
@@ -2740,6 +2845,17 @@
             ],
             "title": "Interview Stage"
           },
+          "latest_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Score"
+          },
           "latest_succeeded_job_id": {
             "anyOf": [
               {
@@ -2751,6 +2867,11 @@
               }
             ],
             "title": "Latest Succeeded Job Id"
+          },
+          "list_scope": {
+            "default": "unknown",
+            "title": "List Scope",
+            "type": "string"
           },
           "location": {
             "anyOf": [
@@ -2773,6 +2894,17 @@
               }
             ],
             "title": "Next Action"
+          },
+          "recommendation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recommendation"
           },
           "title": {
             "anyOf": [
@@ -4653,6 +4785,40 @@
         "parameters": [
           {
             "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": ["favorites", "applications", "archived", "unknown"],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Scope"
+            }
+          },
+          {
+            "in": "query",
+            "name": "stage",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": ["applied", "interviewing", "offered", "rejected"],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Stage"
+            }
+          },
+          {
+            "in": "query",
             "name": "application_status",
             "required": false,
             "schema": {
@@ -6172,6 +6338,56 @@
           },
           {
             "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": ["favorites", "applications", "archived", "unknown"],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Scope"
+            }
+          },
+          {
+            "in": "query",
+            "name": "stage",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": ["applied", "interviewing", "offered", "rejected"],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Stage"
+            }
+          },
+          {
+            "in": "query",
+            "name": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Query"
+            }
+          },
+          {
+            "in": "query",
             "name": "page",
             "required": false,
             "schema": {
@@ -6293,6 +6509,47 @@
         "tags": ["positions"]
       }
     },
+    "/api/positions/{position_id}/archive": {
+      "post": {
+        "operationId": "archive_position_api_positions__position_id__archive_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "position_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Position Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PositionSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Archive Position",
+        "tags": ["positions"]
+      }
+    },
     "/api/positions/{position_id}/corrections": {
       "post": {
         "operationId": "create_correction_api_positions__position_id__corrections_post",
@@ -6382,6 +6639,57 @@
           }
         },
         "summary": "Reevaluate Position",
+        "tags": ["positions"]
+      }
+    },
+    "/api/positions/{position_id}/restore": {
+      "post": {
+        "operationId": "restore_position_api_positions__position_id__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "position_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Position Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArchiveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PositionSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restore Position",
         "tags": ["positions"]
       }
     },

@@ -4,12 +4,12 @@
 
 | 字段 | 当前值 |
 | --- | --- |
-| 最后更新 | 2026-11-16 |
-| 项目阶段 | V0.3 已交付；Spec 004 目录重组已完成 |
-| 代码状态 | Spec 001～004 均已实现；Spec 004 独立验收 PASS，源码已迁入 apps/；具体提交状态以 Git 为准 |
+| 最后更新 | 2026-11-17 |
+| 项目阶段 | V0.3 已交付；Spec 006 Mac 独立桌面已完成 |
+| 代码状态 | Spec 001～006 均已实现；Spec 006 独立验收 PASS，正式本机已切换内置后端/SQLite，arm64 DMG 已同步；具体提交状态以 Git 为准 |
 | Git 仓库 | `origin = git@github.com:shi-YangYang/jobpilot-agent.git`，默认分支 `main` |
-| 当前 Spec | `/specs/spec-004-repository-layout/spec.md`（Implemented） |
-| 当前任务 | Spec 004 已完成目录、配置与 README 迁移并独立验收 PASS；构建、契约、桌面路径和关键 Web 流程通过；本轮未实跑 Windows、PowerShell 或 CI runner |
+| 当前 Spec | `/specs/spec-006-standalone-desktop/spec.md`（Implemented） |
+| 当前任务 | 按用户要求将 Spec 001～006 整理为每个目录一个 spec.md，保留需求、批准、实施要点与交付结果，移除过程文件并同步规则。用户已授权将此前产品瘦身、独立桌面、打包修复与本次整理一起本地提交；具体提交状态以 Git 为准，不推送 |
 | 当前协调运行时 | Codex 下的 GPT |
 | 备用协调运行时 | OpenCode 下的 DeepSeek |
 
@@ -25,16 +25,25 @@
 - 2026-08-26 已将 Spec 002 的 49 份中间交接、返工和真实验证 Markdown 合并进最终实施/验收记录，并清理约 2.14 GiB 工作区可再生产物、四个未使用的 Spec 002 验收镜像以及约 454.5 MiB Docker 依赖缓存卷；`.env`、固定 Node 工具链、备份、PostgreSQL 数据卷和主项目镜像均保留；
 - GitHub 远程已经配置，项目采用 MIT License。
 
-- 2026-11-16 整理已有 Spec：三个目录均保留规格、计划、最终实施报告和验收记录；Spec 001 的 10 份旧交接/返工文档已合并，保留第 5 轮独立 PASS、后续 Provider 用户确认及单次真实 Smoke，30 样本 P95 仍未执行；Spec 003 的旧待验收表述已收口。本次仅文档整理，未重跑历史验收。
+- 2026-11-17 按用户最新要求将 Spec 001～006 统一为每个功能目录一个 `spec.md`，保留已批准需求、关键实施要点、最终结果和限制；不再生成独立 Plan、报告、验收或交接文件。Spec 001 的第 5 轮独立 PASS、后续 Provider 用户确认与单次真实 Smoke 保留，30 样本 P95 仍未执行。仅整理文档，未重跑历史验收。
 
 - 2026-11-16 完成 Spec 004：backend/frontend/companion 迁入 apps/api、apps/web、apps/desktop；锁文件、契约、服务/数据卷及 Session 身份不变。独立验收 PASS，关键 Web 流程使用隔离生产栈和本机 Chromium；平台限制见本轮验收。
+
+- 2026-11-16 按用户后续要求完成界面统一与 macOS arm64 本机预览 DMG，均独立验收 PASS。真实打包应用已启动至新版产品界面；本机候选依赖独立本地 Docker 镜像，不作为可直接跨机器安装的公开发行版。原 Windows 交付边界及真实 BOSS 验收结论不因此扩大；记录见 `/.ai/ui-redesign.md`。
+
+- 2026-11-17 完成 Spec 005：五入口、四投递阶段、后台启动、任务导向页面、按需助手及原生附件逐次确认。独立实际packaged验收通过，停止/unknown恢复闭环修复；正式8080与arm64 DMG已更新，未进行新的真实BOSS写入或公开签名分发。
+
+- 2026-11-17 完成 Spec 006：Electron内置Python/FastAPI与Vue，SQLite业务/检查点持久化；独立PASS覆盖源码外隔离运行、合成消息→待确认日程、生命周期和迁移边界，真实发送0。修复FakeProvider空地点和同频消息轮询饥饿。正式PG已备份、导入并切换，首页可见且原密钥/配置/Session保持；助手暂停。备份位于`~/Library/Application Support/JobPilot Companion/backups/spec006-20261117T010727Z`，旧runtime存于其中`runtime-before`，旧PG卷`jobpilot_postgres_data`保留。回滚安装包后来按用户明确要求删除，迁移备份仍保留。旧三个正式容器及空网络已删除，原历史11个测试容器/4个空网络也已清理；未删用户数据或其他项目资源。Mac未签名/公证，Windows独立版后续。
+
+- Spec 006 打包修复已独立 PASS，当前 DMG 159.36MB、App 368.72MB。按用户要求删除18份临时/回滚App、5个旧或重复安装包及二进制中间产物，约12.74GB；仅保留 `apps/desktop/out/` 的当前 App/DMG。数据、备份、原始验证证据和工具链保留，详情见 Spec 006 交付结果。
 
 ## 稳定产品与工程边界
 
 | 范围 | 稳定结论 |
 | --- | --- |
 | SDD | 行为变化必须经过 Draft Spec → 用户批准 → Plan → 实施 → 独立验收；中间 Agent 不给自己的实现签发 PASS |
-| 产品架构 | 本地单用户 Vue + FastAPI + PostgreSQL Docker 核心；Electron Companion 负责 Windows 可见浏览器、调度和系统通知 |
+| Spec 文档 | 每个功能目录仅一个 spec.md；Plan 与交付结论在文内更新，过程反馈走消息，不生成独立过程文档或逐轮日志 |
+| 产品架构 | 本地单用户 Electron + 内置 Vue/Python/FastAPI + SQLite；业务与持久检查点独立文件，桌面负责可见浏览器、调度和通知；Docker/PostgreSQL仅开发、既有CI和旧数据迁移 |
 | 源码布局 | Spec 004 将 API、Web、Electron 源码统一到 `apps/api/`、`apps/web/`、`apps/desktop/`；根 Compose/scripts/tests/e2e 保留，历史 Spec 的旧路径按 Spec 004 映射阅读 |
 | 产品 Agent | 使用单一 LangGraph Workflow，不采用产品内 Multi-Agent |
 | 外部动作 | 规则内自动执行、规则外确认；薪资、面试、Offer、拒绝和个人资料始终需要用户确认 |
@@ -42,21 +51,19 @@
 | 发送结果 | 只允许一种提交方式和一次提交；成功需新稳定平台对象、编辑区清空并重开后持久可见；`unknown` 停止且不重试 |
 | 真实验收 | G5 是真实三页只读且写动作 0；G6 是用户精确授权的单岗位单消息 Smoke，不得为回归测试重复发送 |
 | 数据安全 | 消息正文应用层 AES-GCM 加密；禁止把 API Key、Cookie、真实正文、联系方式、简历或 userData 写入仓库、日志或 package |
-| 测试隔离 | Backend 破坏性测试必须带隔离 Compose project 标记；dev/runtime 镜像使用不同显式 tag；主数据库不得作为测试数据库 |
+| 测试隔离 | SQLite使用隔离真实文件目录，PostgreSQL使用隔离Compose project/Volume；dev/runtime镜像使用不同tag；主数据库不得作为测试数据库，两种方言的证据不能互相替代 |
 | Connector | 生产适配不依赖 Fixture 专用属性；Origin、路径、结构、身份或结果不确定时进入 `incompatible`/失败关闭 |
-| 发布 | Windows 11 x64 是 Spec 002 交付平台；当前安装包未签名，macOS/Linux 不在本 Spec 承诺内 |
+| 发布 | Spec 006先交付Mac arm64独立版，Windows独立版后续；旧Windows Docker版证据保留，不覆盖新版。未签名、公证、自动更新或公开发布 |
 | 简单返工 | 用户已明确：不改变产品行为的简单测试/harness/文档缺陷由协调 Agent 直接修复和风险驱动验证，不再创建子 Agent；产品行为或安全边界变化仍遵循完整 SDD |
 
 ## 事实来源
 
-- 当前已完成任务：`/specs/spec-004-repository-layout/spec.md`，实施和独立验收见同目录 `implementation-report.md`、`acceptance.md`；已交付桌面需求：`/specs/spec-003-unified-desktop-experience/spec.md`；
-- 已实现自动化边界：`/specs/spec-002-controlled-recruiting-automation/spec.md`；
-- 已交付桌面技术计划与验证入口：`/specs/spec-003-unified-desktop-experience/plan.md`；Spec 004 计划见 `/specs/spec-004-repository-layout/plan.md`；
-- 已交付桌面实现与验收：`/specs/spec-003-unified-desktop-experience/implementation-report.md`、`acceptance.md`；
-- Spec 002 技术计划：`/specs/spec-002-controlled-recruiting-automation/plan.md`；
-- 最终实现摘要：`/specs/spec-002-controlled-recruiting-automation/implementation-report.md`；
-- 最终独立验收、逐项映射和压缩返工历史：`/specs/spec-002-controlled-recruiting-automation/acceptance.md`；
-- 长期决策：`/.ai/decisions/DEC-001`～`DEC-018` 和 `/.ai/decisions/README.md`；
+- 规格总入口：`/specs/README.md`；每个功能的需求、实施要点和交付结果均在对应 `spec.md`；
+- 当前桌面、构建、迁移和验收结论：`/specs/spec-006-standalone-desktop/spec.md`，规范入口为 `scripts/spec006.py`；
+- 当前产品交互：`/specs/spec-005-product-simplification/spec.md`；
+- 岗位评估与受控自动化：`/specs/spec-001-job-evaluation-mvp/spec.md`、`/specs/spec-002-controlled-recruiting-automation/spec.md`；
+- 旧 Docker 桌面与目录迁移：`/specs/spec-003-unified-desktop-experience/spec.md`、`/specs/spec-004-repository-layout/spec.md`；
+- 长期决策：`/.ai/decisions/DEC-001`～`DEC-019` 和 `/.ai/decisions/README.md`；
 - 跨功能边界：`/constitution/mission.md`、`roadmap.md`、`tech-stack.md`。
 
 不得以对话记忆、已删除的中间报告或旧构建产物覆盖上述事实来源。
@@ -82,4 +89,4 @@
 
 - 不写入 API Key、Cookie、访问令牌、账号、真实消息、简历、联系方式、薪资或面试隐私；
 - 不保存临时猜测、逐步调试流水或已被后续候选替换的哈希账本；
-- 详细代码历史由 Git 承担，当前事实由 Spec、Plan、最终实施报告和最终验收记录承担。
+- 详细代码历史由 Git 承担；当前需求、实施要点和交付结果集中在 Spec，临时过程由会话消息承载。

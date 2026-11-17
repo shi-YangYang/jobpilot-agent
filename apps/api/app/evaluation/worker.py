@@ -8,10 +8,11 @@ from decimal import Decimal
 from typing import Any, cast
 from uuid import UUID
 
-from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from sqlalchemy import select, update
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import selectinload
 
+from app.core.checkpoints import checkpoint_context
 from app.core.config import Settings
 from app.core.database import SessionFactory
 from app.evaluation.workflow import WorkflowState, build_workflow
@@ -51,13 +52,11 @@ class EvaluationWorker:
         self._stop = asyncio.Event()
         self._tasks: list[asyncio.Task[None]] = []
         self._checkpointer_context: Any = None
-        self.checkpointer: AsyncPostgresSaver | None = None
+        self.checkpointer: Any = None
         self.graph: Any = None
 
     async def start(self) -> None:
-        self._checkpointer_context = AsyncPostgresSaver.from_conn_string(
-            self.settings.checkpoint_database_url
-        )
+        self._checkpointer_context = checkpoint_context(self.settings.checkpoint_database_url)
         checkpointer = await self._checkpointer_context.__aenter__()
         self.checkpointer = checkpointer
         await checkpointer.setup()
@@ -112,7 +111,14 @@ class EvaluationWorker:
     async def _run(self, worker_index: int) -> None:
         del worker_index
         while not self._stop.is_set():
-            job_id = await self._claim()
+            try:
+                job_id = await self._claim()
+            except OperationalError as error:
+                if "locked" not in str(error.orig).lower():
+                    raise
+                # Only a database claim is retried, never external execution.
+                await asyncio.sleep(self.settings.job_poll_interval_seconds)
+                continue
             if job_id is None:
                 await asyncio.sleep(self.settings.job_poll_interval_seconds)
                 continue

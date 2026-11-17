@@ -21,7 +21,9 @@ from app.evaluation.service import (
     profile_snapshot,
 )
 from app.models import EvaluationJob, EvaluationResult, Position, PositionCorrection
+from app.position.stages import ARCHIVED, Scope, Stage, classification, filters
 from app.schemas import (
+    ArchiveRequest,
     CorrectionCreate,
     CorrectionRead,
     EvaluationAccepted,
@@ -38,32 +40,49 @@ _PARSED_JOB_FIELDS = frozenset(ParsedJob.model_fields)
 
 
 def _summary(position: Position) -> PositionSummary:
-    return PositionSummary.model_validate(position)
+    summary = PositionSummary.model_validate(position)
+    summary.list_scope, summary.application_stage = classification(position.application_status)
+    return summary
 
 
 @router.get("", response_model=PositionList)
 async def list_positions(
     application_status: str | None = None,
+    scope: Scope | None = None,
+    stage: Stage | None = None,
+    query: str | None = None,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
     session: AsyncSession = Depends(get_session),
 ) -> PositionList:
     condition = Position.application_status == application_status if application_status else None
-    query = select(Position)
-    count_query = select(func.count(Position.id))
+    conditions = filters(scope, stage, query)
+    statement = (
+        select(Position, EvaluationResult)
+        .outerjoin(EvaluationResult, EvaluationResult.job_id == Position.latest_succeeded_job_id)
+        .where(*conditions)
+    )
+    count_query = select(func.count(Position.id)).where(*conditions)
     if condition is not None:
-        query = query.where(condition)
+        statement = statement.where(condition)
         count_query = count_query.where(condition)
     positions = (
-        await session.scalars(
-            query.order_by(Position.created_at.desc())
+        await session.execute(
+            statement.order_by(Position.created_at.desc())
             .offset((page - 1) * page_size)
             .limit(page_size)
         )
     ).all()
     total = int((await session.scalar(count_query)) or 0)
+    summaries: list[PositionSummary] = []
+    for position, result in positions:
+        summary = _summary(position)
+        if result:
+            summary.latest_score = float(result.total_score)
+            summary.recommendation = result.recommendation
+        summaries.append(summary)
     return PositionList(
-        items=[_summary(position) for position in positions],
+        items=summaries,
         total=total,
         page=page,
         page_size=page_size,
@@ -108,8 +127,47 @@ async def patch_tracking(
     changes = payload.model_dump(exclude_unset=True)
     if not changes:
         raise AppError(422, "tracking_empty", "请至少提交一个需要更新的跟踪字段。")
+    if "application_status" in changes:
+        if changes["application_status"] is None:
+            raise AppError(422, "status_required", "请选择投递阶段。")
+        if position.application_status in ARCHIVED:
+            raise AppError(409, "restore_required", "请先恢复归档岗位。")
+        if changes["application_status"] in ARCHIVED:
+            position.archived_from_status = position.application_status
     for field, value in changes.items():
         setattr(position, field, value)
+    await session.commit()
+    await session.refresh(position)
+    return _summary(position)
+
+
+@router.post("/{position_id}/archive", response_model=PositionSummary)
+async def archive_position(position_id: UUID, session: AsyncSession = Depends(get_session)):
+    position = await session.get(Position, position_id)
+    if position is None:
+        raise AppError(404, "position_not_found", "未找到该岗位记录。")
+    if position.application_status not in ARCHIVED:
+        position.archived_from_status = position.application_status
+        position.application_status = "withdrawn"
+        await session.commit()
+        await session.refresh(position)
+    return _summary(position)
+
+
+@router.post("/{position_id}/restore", response_model=PositionSummary)
+async def restore_position(
+    position_id: UUID, payload: ArchiveRequest, session: AsyncSession = Depends(get_session)
+):
+    position = await session.get(Position, position_id)
+    if position is None:
+        raise AppError(404, "position_not_found", "未找到该岗位记录。")
+    if position.application_status not in ARCHIVED:
+        raise AppError(409, "not_archived", "该岗位未归档。")
+    destination = position.archived_from_status or payload.restore_to
+    if not destination:
+        raise AppError(422, "restore_selection_required", "历史进度未知，请选择收藏或投递阶段。")
+    position.application_status = destination
+    position.archived_from_status = None
     await session.commit()
     await session.refresh(position)
     return _summary(position)

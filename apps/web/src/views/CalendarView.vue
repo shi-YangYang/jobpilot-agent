@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { labelFor } from '../presentation'
 import { ElMessage } from 'element-plus'
 import { computed, onMounted, ref } from 'vue'
 
@@ -10,7 +11,15 @@ const baseDate = ref(new Date())
 
 const grouped = computed(() => {
   const result = new Map<string, CalendarAgendaItem[]>()
-  for (const event of events.value) {
+  const upcoming = events.value
+    .filter(
+      (event) =>
+        event.status === 'pending' ||
+        !event.start_at ||
+        new Date(event.start_at).getTime() >= Date.now() - 86400000,
+    )
+    .sort((a, b) => (a.start_at ?? '').localeCompare(b.start_at ?? ''))
+  for (const event of upcoming) {
     const key = event.start_at ? new Date(event.start_at).toLocaleDateString('zh-CN') : '时间待确认'
     result.set(key, [...(result.get(key) ?? []), event])
   }
@@ -38,7 +47,7 @@ function eventsForDate(date: Date) {
 
 function itemTitle(event: CalendarAgendaItem) {
   if (event.source === 'follow_up') return '48 小时单次跟进'
-  if (event.source === 'user_task') return `用户待办：${event.kind}`
+  if (event.source === 'user_task') return `待办：${labelFor(event.kind)}`
   if (event.kind === 'interview_change') return '面试变更请求'
   if (event.kind === 'interview_cancel') return '面试取消请求'
   return '面试'
@@ -70,14 +79,13 @@ onMounted(load)
   <section class="page-stack">
     <header class="page-heading">
       <div>
-        <p class="eyebrow">CALENDAR</p>
-        <h1>项目内日历</h1>
-        <p>时间以 UTC 保存，并按你的本地时区显示。</p>
+        <h1>日程</h1>
+        <p>面试、跟进与待办，按本地时间显示。</p>
       </div>
       <el-radio-group v-model="mode"
         ><el-radio-button value="month">月</el-radio-button
         ><el-radio-button value="week">周</el-radio-button
-        ><el-radio-button value="list">列表</el-radio-button></el-radio-group
+        ><el-radio-button value="list">近期</el-radio-button></el-radio-group
       >
     </header>
     <el-alert
@@ -93,7 +101,7 @@ onMounted(load)
         <template #date-cell="{ data }">
           <b>{{ data.day.split('-').at(-1) }}</b>
           <div v-for="event in eventsForDate(data.date)" :key="event.id" class="month-item">
-            {{ itemTitle(event) }} · {{ event.status }}
+            {{ itemTitle(event) }} · {{ labelFor(event.status) }}
           </div>
         </template>
       </el-calendar>
@@ -112,12 +120,12 @@ onMounted(load)
     </el-card>
     <el-card v-for="[day, values] in mode === 'list' ? grouped : []" :key="day">
       <template #header
-        ><strong>列表视图 · {{ day }}</strong></template
+        ><strong>近期安排 · {{ day }}</strong></template
       >
       <div v-for="event in values" :key="event.id" class="calendar-row">
         <div>
           <el-tag :type="event.status === 'confirmed' ? 'success' : 'warning'">{{
-            event.status
+            labelFor(event.status)
           }}</el-tag
           ><b>{{ itemTitle(event) }}</b>
           <p>{{ localTime(event.start_at) }}</p>

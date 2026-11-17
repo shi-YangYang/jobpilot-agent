@@ -27,6 +27,7 @@ from app.automation.schemas import (
     ApprovalDecision,
     ApprovalRead,
     AttachmentApprovalRequest,
+    AttachmentPayload,
     AutomationReadiness,
     AutomationRunCreate,
     AutomationRunRead,
@@ -119,6 +120,7 @@ from app.models import (
     Position,
     SearchTask,
 )
+from app.position.stages import APPLICATIONS, STAGES, Scope, Stage, filters, historical_status
 
 router = APIRouter(prefix="/automation", tags=["automation"])
 companion_router = APIRouter(prefix="/companion", tags=["companion"])
@@ -292,8 +294,12 @@ async def post_action(
     return await queue_action(session, settings, payload)
 
 
+
+
 @router.get("/pipeline", response_model=list[PipelineItem])
 async def get_pipeline(
+    scope: Scope | None = None,
+    stage: Stage | None = None,
     application_status: str | None = None,
     query: str | None = None,
     session: AsyncSession = Depends(get_session),
@@ -303,6 +309,7 @@ async def get_pipeline(
         .outerjoin(EvaluationResult, EvaluationResult.job_id == Position.latest_succeeded_job_id)
         .order_by(Position.updated_at.desc())
     )
+    statement = statement.where(*filters(scope, stage, query))
     if application_status:
         statement = statement.where(Position.application_status == application_status)
     if query:
@@ -428,10 +435,7 @@ async def get_timeline(
                 filename = (
                     str(attachment.get("file_path", "")).replace("\\", "/").rsplit("/", 1)[-1]
                 )
-                actual_content = (
-                    f"附件 {filename}（版本 {attachment.get('file_version', 'unknown')}，"
-                    f"接收对象 {attachment.get('recipient_reference', 'unknown')}）"
-                )
+                actual_content = f"附件 {filename}，本次发送需确认"
         events.append(
             TimelineEvent(
                 id=str(action.id),
@@ -645,6 +649,52 @@ async def request_attachment_approval(
         field="thread_id",
         key_version=conversation.key_version,
     )
+    # A new selection replaces prior approvals for this conversation, never sends.
+    pending = (
+        await session.scalars(
+            select(ApprovalItem)
+            .where(
+                ApprovalItem.kind == "send_attachment",
+                ApprovalItem.position_id == conversation.position_id,
+                ApprovalItem.status == "pending",
+            )
+            .with_for_update()
+        )
+    ).all()
+    for item in pending:
+        data = crypto.decrypt_json(
+            item.payload_ciphertext,
+            item.payload_nonce,
+            record_id=item.id,
+            field="payload",
+            key_version=item.key_version,
+        )
+        if data.get("attachment", {}).get("conversation_id") == str(conversation.id):
+            item.status = "rejected"
+            item.decision_at = now_utc()
+    planned = (
+        await session.scalars(
+            select(AutomationAction)
+            .where(
+                AutomationAction.kind == "send_attachment",
+                AutomationAction.position_id == conversation.position_id,
+                AutomationAction.status == "planned",
+            )
+            .with_for_update()
+        )
+    ).all()
+    for action in planned:
+        data = crypto.decrypt_json(
+            action.payload_ciphertext,
+            action.payload_nonce,
+            record_id=action.id,
+            field="payload",
+            key_version=action.key_version,
+        )
+        if data.get("attachment", {}).get("conversation_id") == str(conversation.id):
+            action.status = "cancelled"
+            action.result_code = "attachment_selection_changed"
+            action.finished_at = now_utc()
     result = await queue_action(
         session,
         settings,
@@ -653,7 +703,12 @@ async def request_attachment_approval(
             kind="send_attachment",
             target_external_id=target,
             trigger_source="user_attachment_selection",
-            attachment=payload,
+            attachment=AttachmentPayload(
+                **payload.model_dump(),
+                recipient_reference=target,
+                conversation_id=conversation.id,
+                recipient_identity=conversation.recruiter_hmac,
+            ),
             logical_period=f"att:{conversation.id.hex}",
         ),
     )
@@ -931,14 +986,14 @@ async def get_stats(
         )
     population_ids = population.distinct().subquery()
     discovered = await session.scalar(
-        select(func.count(PlatformPosition.id)).where(
+        select(func.count(func.distinct(PlatformPosition.position_id))).where(
             PlatformPosition.position_id.in_(select(population_ids.c.id)),
             PlatformPosition.first_discovered_at >= start,
             PlatformPosition.first_discovered_at < end,
         )
     )
     evaluated = await session.scalar(
-        select(func.count(EvaluationJob.id)).where(
+        select(func.count(func.distinct(EvaluationJob.position_id))).where(
             EvaluationJob.position_id.in_(select(population_ids.c.id)),
             EvaluationJob.status == "succeeded",
             EvaluationJob.finished_at >= start,
@@ -946,7 +1001,8 @@ async def get_stats(
         )
     )
     recommended = await session.scalar(
-        select(func.count(EvaluationResult.job_id))
+        select(func.count(func.distinct(EvaluationJob.position_id)))
+        .select_from(EvaluationResult)
         .join(EvaluationJob, EvaluationJob.id == EvaluationResult.job_id)
         .where(
             EvaluationJob.position_id.in_(select(population_ids.c.id)),
@@ -965,10 +1021,11 @@ async def get_stats(
     if template_id is not None:
         contact_conditions.append(AutomationAction.template_id == template_id)
     contacts = await session.scalar(
-        select(func.count(AutomationAction.id)).where(*contact_conditions)
+        select(func.count(func.distinct(AutomationAction.position_id))).where(*contact_conditions)
     )
     replies = await session.scalar(
-        select(func.count(ConversationMessage.id))
+        select(func.count(func.distinct(Conversation.position_id)))
+        .select_from(ConversationMessage)
         .join(Conversation, Conversation.id == ConversationMessage.conversation_id)
         .where(
             Conversation.position_id.in_(select(population_ids.c.id)),
@@ -977,23 +1034,27 @@ async def get_stats(
             ConversationMessage.synced_at < end,
         )
     )
-    interviews = await session.scalar(
-        select(func.count(CalendarEvent.id)).where(
-            CalendarEvent.position_id.in_(select(population_ids.c.id)),
-            CalendarEvent.kind.in_(("interview", "interview_change")),
-            CalendarEvent.created_at >= start,
-            CalendarEvent.created_at < end,
+
+    async def stage_count(values: tuple[str, ...]) -> int:
+        return int(
+            (
+                await session.scalar(
+                    select(func.count(Position.id)).where(
+                        Position.id.in_(select(population_ids.c.id)),
+                        Position.updated_at >= start,
+                        Position.updated_at < end,
+                        historical_status().in_(values),
+                    )
+                )
+            )
+            or 0
         )
-    )
-    outcomes = await session.scalar(
-        select(func.count(Position.id)).where(
-            Position.id.in_(select(population_ids.c.id)),
-            Position.updated_at >= start,
-            Position.updated_at < end,
-            Position.application_status.in_(("offer", "onboarding", "hired")),
-        )
-    )
+
+    applications = await stage_count(APPLICATIONS)
+    interviews = await stage_count(STAGES["interviewing"] + STAGES["offered"])
+    outcomes = await stage_count(STAGES["offered"])
     metrics: dict[str, int | Decimal] = {
+        "applications": applications,
         "discovered": int(discovered or 0),
         "evaluated": int(evaluated or 0),
         "recommended": int(recommended or 0),
@@ -1017,8 +1078,9 @@ async def get_stats(
             "contacted": "平台明确成功的首次联系动作数",
             "replies": "同步到的招聘者入站消息数",
             "effective_replies": "首版等同于已同步招聘者回复，后续可细分有效意图",
-            "interviews": "期间内创建的面试及变更日程数",
-            "outcomes": "期间内进入 offer、onboarding 或 hired 状态的岗位数",
+            "applications": "期间内更新的已投递岗位数，含后续阶段及有来源的归档",
+            "interviews": "期间内更新的已约面或已获 Offer 岗位数（岗位去重）",
+            "outcomes": "期间内更新的已获 Offer 岗位数，含有来源的归档",
         },
         suggestions=suggestions,
     )

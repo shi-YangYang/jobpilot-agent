@@ -936,6 +936,12 @@ async def test_inv_human_high_risk_has_zero_action_until_each_approval(
             "recipient_reference": "synthetic-recruiter",
         }
     response = await client.post("/api/automation/actions", json=payload)
+    if kind == "send_attachment":
+        assert response.status_code == 409  # Legacy non-content approvals fail closed.
+        async with SessionFactory() as session:
+            assert await session.scalar(select(func.count(AutomationAction.id))) == 0
+            assert await session.scalar(select(func.count(ApprovalItem.id))) == 0
+        return
     assert response.status_code == 201
     assert response.json()["kind"] == kind
     async with SessionFactory() as session:
@@ -2210,8 +2216,7 @@ async def test_product_action_trace_attachment_approval_and_calendar_agenda(
         f"/api/automation/conversations/{conversation['id']}/attachment-approval",
         json={
             "file_path": "C:\\synthetic\\resume-v2.pdf",
-            "file_version": "synthetic-v2",
-            "recipient_reference": "synthetic-product-recruiter",
+            "file_version": "sha256:" + "a" * 64,
         },
     )
     assert attachment.status_code == 201
@@ -2248,3 +2253,267 @@ async def test_product_action_trace_attachment_approval_and_calendar_agenda(
     agenda = (await client.get("/api/automation/calendar/agenda")).json()
     assert {item["source"] for item in agenda} >= {"follow_up", "user_task"}
     assert any(item["kind"] == "send_attachment" for item in agenda)
+
+
+@pytest.mark.parametrize("executing", [False, True])
+async def test_stop_rework_terminal_run_and_review_before_new_run(
+    client: AsyncClient, executing: bool
+) -> None:
+    from app.automation.service import claim_action, complete_action
+
+    task_id, _ = await configure(client)
+    run = (await client.post("/api/automation/runs", json={"search_task_id": task_id})).json()
+    async with SessionFactory() as session:
+        if executing:
+            claimed = await claim_action(session, get_settings(), "stop-test-device")
+            assert claimed is not None
+        action = await session.scalar(select(AutomationAction))
+        assert action is not None
+        action_id = action.id
+    stopped = await client.post("/api/automation/emergency-stop", json={"stopped": True})
+    assert stopped.status_code == 200
+    assert stopped.json()["enabled"] is False
+    runs = (await client.get("/api/automation/runs")).json()
+    assert runs[0]["status"] == ("unknown" if executing else "stopped")
+    assert runs[0]["stop_reason"] == "emergency_stop"
+    assert runs[0]["finished_at"] is not None
+    await client.post("/api/automation/emergency-stop", json={"stopped": True})
+    assert (await client.get("/api/automation/runs")).json() == runs
+    async with SessionFactory() as session:
+        late = await complete_action(
+            session,
+            get_settings(),
+            action_id,
+            device_id="stop-test-device",
+            status="succeeded",
+            result_code="late_success",
+            safe_error=None,
+        )
+        assert late.status == ("unknown" if executing else "cancelled")
+    approvals = (await client.get("/api/automation/approvals")).json()
+    assert len(approvals) == int(executing)
+    if executing:
+        assert approvals[0]["kind"] == "unknown_action_result"
+        assert approvals[0]["related_action_id"] == str(action_id)
+        assert approvals[0]["status"] == "pending"
+        assert (
+            await client.post("/api/automation/settings/connector", json={"enabled": True})
+        ).status_code == 409
+        assert (
+            await client.post("/api/automation/runs", json={"search_task_id": task_id})
+        ).status_code == 409
+        reviewed = await client.post(
+            f"/api/automation/approvals/{approvals[0]['id']}/decision",
+            json={"decision": "approved"},
+        )
+        assert reviewed.status_code == 200
+        await client.post("/api/automation/emergency-stop", json={"stopped": True})
+        assert len((await client.get("/api/automation/approvals")).json()) == 1
+        async with SessionFactory() as session:
+            assert await session.scalar(select(func.count(AutomationAction.id))) == 1
+    assert (
+        await client.post("/api/automation/settings/connector", json={"enabled": True})
+    ).status_code == 200
+    fresh = await client.post("/api/automation/runs", json={"search_task_id": task_id})
+    assert fresh.status_code == 201
+    assert fresh.json()["id"] != run["id"]
+    async with SessionFactory() as session:
+        old = await session.get(AutomationAction, action_id)
+        assert old is not None and old.status == ("unknown" if executing else "cancelled")
+        assert await session.scalar(select(func.count(AutomationAction.id))) == 2
+
+
+@pytest.mark.parametrize("legacy_unknown", [False, True])
+async def test_stop_rework_startup_repairs_legacy_without_reopening_review(
+    client: AsyncClient,
+    legacy_unknown: bool,
+) -> None:
+    from app.automation.service import recover_expired_actions
+
+    task_id, _ = await configure(client)
+    run = (await client.post("/api/automation/runs", json={"search_task_id": task_id})).json()
+    async with SessionFactory() as session:
+        automation = await session.scalar(select(AutomationSettings))
+        assert automation is not None
+        automation.enabled = False
+        automation.emergency_stopped = True
+        action = await session.scalar(select(AutomationAction))
+        assert action is not None
+        action.status = "unknown" if legacy_unknown else "cancelled"
+        action.result_code = "stopped_after_start" if legacy_unknown else "emergency_stop"
+        action.finished_at = datetime.now(UTC)
+        action_id = action.id
+        history = AutomationRun(
+            kind="manual",
+            search_task_id=UUID(task_id),
+            status="completed",
+            date_bucket="2026-01-01",
+            budget_snapshot={},
+            counts={"contacted": 2},
+            finished_at=datetime.now(UTC),
+        )
+        session.add(history)
+        await session.commit()
+        history_id, history_finished = history.id, history.finished_at
+    async with SessionFactory() as session:
+        await recover_expired_actions(session, get_settings())
+    old_run = next(
+        item
+        for item in (await client.get("/api/automation/runs")).json()
+        if item["id"] == run["id"]
+    )
+    assert old_run["status"] == ("unknown" if legacy_unknown else "stopped")
+    approvals = (await client.get("/api/automation/approvals")).json()
+    assert len(approvals) == int(legacy_unknown)
+    if legacy_unknown:
+        await client.post(
+            f"/api/automation/approvals/{approvals[0]['id']}/decision",
+            json={"decision": "approved"},
+        )
+    async with SessionFactory() as session:
+        await recover_expired_actions(session, get_settings())
+    assert old_run in (await client.get("/api/automation/runs")).json()
+    async with SessionFactory() as session:
+        if legacy_unknown:
+            approval = await session.scalar(select(ApprovalItem))
+            assert approval is not None and approval.status == "approved"
+            assert approval.related_action_id == action_id
+        assert await session.scalar(select(func.count(ApprovalItem.id))) == int(legacy_unknown)
+        assert await session.scalar(select(func.count(AutomationAction.id))) == 1
+        history = await session.get(AutomationRun, history_id)
+        assert history is not None and history.status == "completed"
+        assert history.finished_at == history_finished and history.counts == {"contacted": 2}
+
+
+@pytest.mark.parametrize("operation", ["start", "save", "result", "recover"])
+@pytest.mark.parametrize("stop_first", [False, True])
+async def test_stop_rework_serializes_concurrent_operations(
+    client: AsyncClient, operation: str, stop_first: bool
+) -> None:
+    from sqlalchemy import text
+
+    from app.automation.schemas import AutomationRunCreate, AutomationSettingsWrite
+    from app.automation.service import (
+        claim_action,
+        complete_action,
+        create_run,
+        emergency_stop,
+        recover_expired_actions,
+        update_settings,
+    )
+
+    task_id, _ = await configure(client)
+    action_id = None
+    if operation in {"result", "recover"}:
+        await client.post("/api/automation/runs", json={"search_task_id": task_id})
+        async with SessionFactory() as session:
+            claimed = await claim_action(session, get_settings(), "race-device")
+            assert claimed is not None
+            action_id = claimed.id
+            if operation == "recover":
+                action = await session.get(AutomationAction, action_id)
+                assert action is not None
+                action.lease_expires_at = datetime.now(UTC) - timedelta(seconds=60)
+                await session.commit()
+
+    async def change(session: Any) -> None:
+        if operation == "start":
+            await create_run(
+                session, get_settings(), AutomationRunCreate(search_task_id=UUID(task_id))
+            )
+        elif operation == "save":
+            await update_settings(
+                session,
+                get_settings(),
+                AutomationSettingsWrite(**automation_settings_payload(daily_contact_limit=7)),
+            )
+        elif operation == "result":
+            assert action_id is not None
+            await complete_action(
+                session,
+                get_settings(),
+                action_id,
+                device_id="race-device",
+                status="succeeded",
+                result_code="visible_success",
+                safe_error=None,
+            )
+        else:
+            await recover_expired_actions(session, get_settings())
+
+    async with SessionFactory() as first, SessionFactory() as second:
+        # Hold the same row first and prove the other transaction actually waits in PG.
+        await first.scalar(select(AutomationSettings).with_for_update())
+        waiting = asyncio.create_task(
+            change(second) if stop_first else emergency_stop(second, get_settings(), True)
+        )
+        try:
+            if first.bind.dialect.name == "sqlite":
+                # First owns BEGIN IMMEDIATE; a second connection cannot finish
+                # until it is released. PG's observer would itself contend here.
+                await asyncio.sleep(0.05)
+                assert not waiting.done(), "competing SQLite transaction did not wait"
+            else:
+                async with SessionFactory() as observer:
+                    for _ in range(100):
+                        await observer.execute(text("SELECT pg_stat_clear_snapshot()"))
+                        blocked = await observer.scalar(
+                            text(
+                                "SELECT count(*) FROM pg_stat_activity "
+                                "WHERE datname=current_database() AND wait_event_type='Lock' "
+                                "AND cardinality(pg_blocking_pids(pid)) > 0"
+                            )
+                        )
+                        if blocked:
+                            break
+                        await asyncio.sleep(0.01)
+                    assert blocked, "competing operation never reached the row lock"
+            if stop_first:
+                await emergency_stop(first, get_settings(), True)
+            else:
+                await change(first)
+            if operation == "start" and stop_first:
+                with pytest.raises(AppError) as rejected:
+                    await waiting
+                assert rejected.value.code == "automation_disabled"
+            else:
+                await waiting
+        finally:
+            if not waiting.done():
+                waiting.cancel()
+                await asyncio.gather(waiting, return_exceptions=True)
+    async with SessionFactory() as session:
+        automation = await session.scalar(select(AutomationSettings))
+        assert automation is not None and automation.emergency_stopped and not automation.enabled
+        assert (
+            await session.scalar(
+                select(func.count(AutomationRun.id)).where(
+                    AutomationRun.status.in_(("planned", "running"))
+                )
+            )
+            == 0
+        )
+        if operation == "save":
+            assert automation.daily_contact_limit == 7
+        if action_id is not None:
+            action = await session.get(AutomationAction, action_id)
+            assert action is not None
+            expected = "succeeded" if operation == "result" and not stop_first else "unknown"
+            assert action.status == expected
+            assert await session.scalar(
+                select(func.count(ApprovalItem.id)).where(
+                    ApprovalItem.related_action_id == action_id
+                )
+            ) == int(expected == "unknown")
+
+
+async def test_stop_rework_unconfigured_stop_does_not_require_encryption_key(
+    client: AsyncClient,
+) -> None:
+    from app.automation.service import emergency_stop
+
+    del client
+    settings = get_settings().model_copy(update={"automation_master_key": None})
+    async with SessionFactory() as session:
+        stopped = await emergency_stop(session, settings, True)
+        assert stopped.emergency_stopped and not stopped.enabled

@@ -311,10 +311,115 @@ async def settings_read(
     )
 
 
+async def _lock_automation_settings(session: AsyncSession) -> AutomationSettings | None:
+    return await session.scalar(
+        select(AutomationSettings)
+        .where(AutomationSettings.singleton_key == "local")
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+
+
+async def _has_pending_unknown_result(session: AsyncSession) -> bool:
+    return bool(
+        await session.scalar(
+            select(ApprovalItem.id)
+            .where(ApprovalItem.kind == "unknown_action_result", ApprovalItem.status == "pending")
+            .limit(1)
+        )
+    )
+
+
+async def _require_unknown_results_reviewed(session: AsyncSession) -> None:
+    if await _has_pending_unknown_result(session):
+        raise AppError(
+            409, "unknown_result_pending", "请先到消息中核对结果未知的动作，再开始新运行。"
+        )
+
+
+async def _settle_emergency_stop(session: AsyncSession, settings: Settings) -> None:
+    """Caller holds the settings lock; preserve terminal history and never replay actions."""
+    finished_at = now_utc()
+    await session.execute(
+        update(AutomationAction)
+        .where(AutomationAction.status == "planned")
+        .values(
+            status="cancelled",
+            result_code="emergency_stop",
+            safe_error="动作已被紧急停止阻止。",
+            finished_at=finished_at,
+        )
+    )
+    actions = (
+        await session.scalars(
+            select(AutomationAction)
+            .where(
+                or_(
+                    AutomationAction.status == "executing",
+                    and_(
+                        AutomationAction.status == "unknown",
+                        AutomationAction.result_code == "stopped_after_start",
+                    ),
+                )
+            )
+            .with_for_update()
+        )
+    ).all()
+    for action in actions:
+        if action.status == "executing":
+            action.status = "unknown"
+            action.result_code = "stopped_after_start"
+            action.safe_error = "动作开始后触发紧急停止，平台结果需要人工确认。"
+            action.finished_at = finished_at
+            action.lease_owner = None
+            action.lease_expires_at = None
+        # A previous decision remains final, including after upgrade/repeated stops.
+        existing = await session.scalar(
+            select(ApprovalItem.id)
+            .where(
+                ApprovalItem.kind == "unknown_action_result",
+                ApprovalItem.related_action_id == action.id,
+            )
+            .limit(1)
+        )
+        if existing is None:
+            await create_approval(
+                session,
+                EncryptionService.from_settings(settings),
+                kind="unknown_action_result",
+                source="emergency_stop",
+                summary="紧急停止时动作结果未知，禁止自动重试，请到 BOSS 人工核对。",
+                payload={"action_id": str(action.id), "result_code": action.result_code},
+                position_id=action.position_id,
+                related_action_id=action.id,
+            )
+    runs = (
+        await session.scalars(
+            select(AutomationRun)
+            .where(AutomationRun.status.in_(("planned", "running")))
+            .with_for_update()
+        )
+    ).all()
+    for run in runs:
+        unknown = await session.scalar(
+            select(AutomationAction.id)
+            .where(
+                AutomationAction.run_id == run.id,
+                AutomationAction.status == "unknown",
+            )
+            .limit(1)
+        )
+        run.status = "unknown" if unknown is not None else "stopped"
+        run.stop_reason = "emergency_stop"
+        run.finished_at = finished_at
+
+
 async def update_settings(
     session: AsyncSession, settings: Settings, payload: AutomationSettingsWrite
 ) -> AutomationSettingsRead:
-    row = await get_or_create_settings(session)
+    row = await _lock_automation_settings(session)
+    if row is None:
+        row = await get_or_create_settings(session)
     values = payload.model_dump(exclude={"risk_acknowledged"})
     for name, value in values.items():
         setattr(row, name, value)
@@ -327,8 +432,9 @@ async def update_settings(
         row.risk_ack_version = None
         row.enabled = False
     row.policy_version += 1
+    result = await settings_read(session, settings, row)
     await session.commit()
-    return await settings_read(session, settings, row)
+    return result
 
 
 async def set_connector_enabled(
@@ -341,7 +447,10 @@ async def set_connector_enabled(
     )
     if row is None:
         row = await get_or_create_settings(session)
+    if row.emergency_stopped:
+        await _settle_emergency_stop(session, settings)
     if enabled:
+        await _require_unknown_results_reviewed(session)
         configured, _missing = await readiness(session, settings, row)
         if not configured:
             raise AppError(
@@ -359,8 +468,9 @@ async def set_connector_enabled(
         connector.state = "ready" if enabled else "disabled"
         connector.risk_ack_version = row.risk_ack_version
     row.policy_version += 1
+    result = await settings_read(session, settings, row)
     await session.commit()
-    return await settings_read(session, settings, row)
+    return result
 
 
 async def emergency_stop(
@@ -376,28 +486,7 @@ async def emergency_stop(
     row.emergency_stopped = stopped
     if stopped:
         row.enabled = False
-        await session.execute(
-            update(AutomationAction)
-            .where(AutomationAction.status == "planned")
-            .values(
-                status="cancelled",
-                result_code="emergency_stop",
-                safe_error="动作已被紧急停止阻止。",
-                finished_at=now_utc(),
-            )
-        )
-        await session.execute(
-            update(AutomationAction)
-            .where(AutomationAction.status == "executing")
-            .values(
-                status="unknown",
-                result_code="stopped_after_start",
-                safe_error="动作开始后触发紧急停止，平台结果需要人工确认。",
-                finished_at=now_utc(),
-                lease_owner=None,
-                lease_expires_at=None,
-            )
-        )
+        await _settle_emergency_stop(session, settings)
         await safe_notification(
             session,
             type_="automation_stopped",
@@ -405,8 +494,9 @@ async def emergency_stop(
             dedupe_key=f"emergency-stop:{now_utc().strftime('%Y%m%d%H%M')}",
         )
     row.policy_version += 1
+    result = await settings_read(session, settings, row)
     await session.commit()
-    return await settings_read(session, settings, row)
+    return result
 
 
 def search_task_read(row: SearchTask) -> SearchTaskRead:
@@ -558,6 +648,7 @@ async def create_run(
     )
     if row is None or not row.enabled or row.emergency_stopped:
         raise AppError(409, "automation_disabled", "自动化未启用或已经停止。")
+    await _require_unknown_results_reviewed(session)
     if not within_window(row):
         raise AppError(409, "outside_allowed_window", "当前不在用户允许的自动化时段内。")
     configured, _ = await readiness(session, settings, row)
@@ -826,6 +917,21 @@ async def persist_automation_llm_usage(
     usage: Usage,
     run_id: UUID | None = None,
 ) -> None:
+    reservation = await session.scalar(
+        select(AutomationLLMUsage).where(
+            AutomationLLMUsage.source_ref == source_ref[:128],
+            AutomationLLMUsage.purpose == purpose,
+            AutomationLLMUsage.status == "reserved",
+        )
+    )
+    if reservation is not None:
+        reservation.status = status
+        reservation.input_tokens = usage.input_tokens
+        reservation.output_tokens = usage.output_tokens
+        reservation.provider_requests = usage.requests
+        reservation.estimated_cost_usd = provider_usage_cost(settings, usage)
+        await session.commit()
+        return
     session.add(
         AutomationLLMUsage(
             run_id=run_id,
@@ -866,6 +972,23 @@ async def analyze_inbound_content(
     )
     if requests <= 0 or input_tokens + output_tokens <= 0:
         return InboundIntent(intent="unknown", confidence=Decimal("0")), None
+    # Reserve the entire upper bound durably before releasing the writer lock.
+    # A crash retains this conservative debit; it never replays a model call.
+    snapshot = profile_snapshot(profile)
+    prior = await session.scalar(
+        select(AutomationLLMUsage).where(AutomationLLMUsage.source_ref == source_ref[:128])
+    )
+    if prior is not None:
+        return InboundIntent(intent="unknown", confidence=Decimal("0")), None
+    await persist_automation_llm_usage(
+        session,
+        settings,
+        purpose="inbound_intent",
+        source_ref=source_ref,
+        status="reserved",
+        usage=Usage(input_tokens=input_tokens, output_tokens=output_tokens, requests=requests),
+    )
+    await session.commit()
     try:
         intent_result = await provider.generate(
             schema=InboundIntent,
@@ -878,7 +1001,7 @@ async def analyze_inbound_content(
                 "position_id": str(position_id),
                 "body": body,
                 "platform_time": platform_time.isoformat(),
-                "profile": profile_snapshot(profile),
+                "profile": snapshot,
             },
             remaining_input_tokens=input_tokens,
             remaining_output_tokens=output_tokens,
@@ -905,22 +1028,22 @@ async def analyze_inbound_content(
     intent = intent_result.value
     if intent.intent != "interview" and "interview" not in intent.sensitive_categories:
         return intent, None
-    budget_usage["provider_requests"] = (
-        int(budget_usage["provider_requests"]) + intent_result.usage.requests
-    )
-    budget_usage["tokens"] = (
-        int(budget_usage["tokens"])
-        + intent_result.usage.input_tokens
-        + intent_result.usage.output_tokens
-    )
-    budget_usage["cost_usd"] = Decimal(budget_usage["cost_usd"]) + provider_usage_cost(
-        settings, intent_result.usage
-    )
+    await session.refresh(automation)
+    budget_usage = await daily_evaluation_budget_usage(session, automation)
     requests, input_tokens, output_tokens = evaluation_job_budgets(
         budget_usage, automation, settings
     )
     if requests <= 0 or input_tokens + output_tokens <= 0:
         return intent, None
+    await persist_automation_llm_usage(
+        session,
+        settings,
+        purpose="interview_candidate",
+        source_ref=source_ref,
+        status="reserved",
+        usage=Usage(input_tokens=input_tokens, output_tokens=output_tokens, requests=requests),
+    )
+    await session.commit()
     try:
         candidate_result = await provider.generate(
             schema=InterviewCandidate,
@@ -968,6 +1091,8 @@ async def ensure_due_scheduled_runs(
         or automation.emergency_stopped
         or not within_window(automation)
     ):
+        return []
+    if await _has_pending_unknown_result(session):
         return []
     _, _, bucket = local_day_bounds(automation.timezone)
     tasks = (await session.scalars(select(SearchTask).where(SearchTask.enabled.is_(True)))).all()
@@ -1445,6 +1570,51 @@ async def _today_contact_count(session: AsyncSession, row: AutomationSettings) -
     return int(count or 0)
 
 
+async def validate_attachment_binding(
+    session: AsyncSession, crypto: EncryptionService, request: ActionRequest
+) -> None:
+    if request.kind != "send_attachment":
+        return
+    attachment = request.attachment
+    if (
+        attachment is None
+        or attachment.conversation_id is None
+        or not re.fullmatch(r"sha256:[0-9a-f]{64}", attachment.file_version)
+    ):
+        raise AppError(409, "attachment_reselect_required", "请重新选择文件并确认本次发送。")
+    conversation = await session.get(Conversation, attachment.conversation_id)
+    position = await session.get(Position, request.position_id) if request.position_id else None
+    if (
+        conversation is None
+        or position is None
+        or conversation.position_id != position.id
+        or conversation.status != "active"
+    ):
+        raise AppError(409, "attachment_target_changed", "会话已变化，请重新选择文件。")
+    target = crypto.decrypt(
+        conversation.encrypted_thread_id,
+        conversation.thread_nonce,
+        record_id=conversation.id,
+        field="thread_id",
+        key_version=conversation.key_version,
+    )
+    if (
+        target != request.target_external_id
+        or target != attachment.recipient_reference
+        or attachment.recipient_identity != conversation.recruiter_hmac
+    ):
+        raise AppError(409, "attachment_target_changed", "接收对象已变化，请重新选择文件。")
+    if not position.title or not position.company:
+        raise AppError(409, "attachment_target_unknown", "岗位或公司身份不明，不能发送附件。")
+    if request.target_position_title not in (
+        None,
+        position.title,
+    ) or request.target_company_name not in (None, position.company):
+        raise AppError(409, "attachment_target_changed", "岗位身份已变化，请重新确认。")
+    request.target_position_title = position.title
+    request.target_company_name = position.company
+
+
 async def queue_action(
     session: AsyncSession,
     settings: Settings,
@@ -1461,13 +1631,38 @@ async def queue_action(
     )
     if row is None or row.emergency_stopped or (not row.enabled and not profile_bypass_smoke):
         raise AppError(409, "automation_disabled", "未授权任何平台动作。")
+    if payload.position_id:
+        position = await session.get(Position, payload.position_id)
+        if position is not None and position.application_status not in {
+            "saved",
+            "planned",
+            "applied",
+            "chatting",
+            "interviewing",
+            "offered",
+            "offer",
+            "onboarding",
+            "hired",
+        }:
+            raise AppError(409, "position_inactive", "该岗位已归档或未通过，不能执行外部动作。")
+    await validate_attachment_binding(session, crypto, payload)
+    attachment_name = (
+        payload.attachment.file_path.replace("\\", "/").rsplit("/", 1)[-1]
+        if payload.attachment
+        else ""
+    )
     if payload.kind in HIGH_RISK_ACTIONS:
         approval = await create_approval(
             session,
             crypto,
             kind=payload.kind,
             source=payload.trigger_source,
-            summary="高风险外部操作需要逐次确认。",
+            summary=(
+                f"向 {payload.target_company_name} · {payload.target_position_title} "
+                f"发送 {attachment_name}"
+                if payload.attachment
+                else "高风险外部操作需要逐次确认。"
+            ),
             payload=payload.model_dump(mode="json"),
             position_id=payload.position_id,
         )
@@ -1768,6 +1963,43 @@ async def claim_action(
         action.finished_at = now_utc()
         await session.commit()
         return None
+    if action.position_id:
+        position = await session.get(Position, action.position_id)
+        if position is not None and position.application_status not in {
+            "saved",
+            "planned",
+            "applied",
+            "chatting",
+            "interviewing",
+            "offered",
+            "offer",
+            "onboarding",
+            "hired",
+        }:
+            action.status = "cancelled"
+            action.result_code = "position_inactive"
+            action.finished_at = now_utc()
+            await session.commit()
+            return None
+    if action.kind == "send_attachment":
+        request = ActionRequest.model_validate(
+            crypto.decrypt_json(
+                action.payload_ciphertext,
+                action.payload_nonce,
+                record_id=action.id,
+                field="payload",
+                key_version=action.key_version,
+            )
+        )
+        try:
+            await validate_attachment_binding(session, crypto, request)
+        except AppError:
+            action.status = "cancelled"
+            action.result_code = "attachment_target_changed"
+            action.safe_error = "附件或会话已变化，请重新选择并确认。"
+            action.finished_at = now_utc()
+            await session.commit()
+            return None
     action.status = "executing"
     action.started_at = now_utc()
     action.lease_owner = device_id
@@ -1792,6 +2024,8 @@ async def complete_action(
     safe_error: str | None,
 ) -> ActionRead:
     crypto = EncryptionService.from_settings(settings)
+    # Match claim/stop ordering: settings -> action -> run.
+    await _lock_automation_settings(session)
     action = await session.scalar(
         select(AutomationAction).where(AutomationAction.id == action_id).with_for_update()
     )
@@ -1857,6 +2091,10 @@ async def complete_action(
 
 async def recover_expired_actions(session: AsyncSession, settings: Settings) -> int:
     crypto = EncryptionService.from_settings(settings)
+    automation = await _lock_automation_settings(session)
+    if automation is not None and automation.emergency_stopped:
+        automation.enabled = False
+        await _settle_emergency_stop(session, settings)
     actions = (
         await session.scalars(
             select(AutomationAction).where(
@@ -1943,6 +2181,7 @@ async def decide_approval(
             key_version=item.key_version,
         )
         request = ActionRequest.model_validate(payload)
+        await validate_attachment_binding(session, crypto, request)
         if request.run_id is not None:
             run = await session.scalar(
                 select(AutomationRun).where(AutomationRun.id == request.run_id).with_for_update()

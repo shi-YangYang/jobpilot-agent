@@ -1,5 +1,7 @@
 # Spec 生命周期
 
+每个功能目录始终只维护 `spec.md`。Plan 是其中的“实施要点”，最终结论写入“交付结果”；交接和过程反馈通过消息传递，不生成独立过程文件。
+
 ## 状态流转
 
 ```text
@@ -37,14 +39,14 @@ Draft → Approved → In Implementation → In Acceptance → Implemented
 
 - 更新 Spec 状态和批准记录；
 - 将批准范围与仍未解决但不阻塞的问题区分；
-- 创建 `plan.md`；
+- 在当前 `spec.md` 中补充“实施要点”；
 - 尚未批准时不得创建实施 Agent。
 
-## 4. Technical Plan
+## 4. 实施要点（Plan 阶段）
 
-Plan 至少覆盖：架构、数据流、数据模型、接口、依赖、安全、迁移、测试、风险和回滚，并映射 Spec 需求与 AC。
+在同一 `spec.md` 中说明涉及模块、必要的数据或接口变化、检查、风险和回滚，并映射需求与 AC。只记录与本次范围相关的内容，验证规模以 AGENTS 的 S0～S3 规则为准。
 
-Plan 还必须按照 `/.ai/rules/execution-efficiency.md` 定义：
+按实际风险和运行方式，适用时按照 `/.ai/rules/execution-efficiency.md` 定义：
 
 - G0 环境预检和环境所有权；
 - G1 至 G4 的唯一规范命令；
@@ -64,11 +66,11 @@ Plan 中出现新的产品决策时返回用户，不得由协调或子 Agent �
 
 ## 6. 同步
 
-执行中只同步 Spec 状态、当前交接/报告和 `PROJECT_MEMORY.md`。不得在 `In Implementation` 与 `In Acceptance` 之间反复改写 README、路线图、技术栈和索引。
+执行中只同步 Spec 的当前状态、阻塞与必要证据索引，以及 `PROJECT_MEMORY.md` 的任务摘要；过程反馈通过消息传递。不得在 `In Implementation` 与 `In Acceptance` 之间反复改写 README、路线图、技术栈和索引。
 
 最新验收 `PASS`、真实范围变化或运行时交接时，再统一同步一次：
 
-- Spec、Plan 和验收记录；
+- 当前 Spec 的实施要点和交付结果，收敛为最终结论，不追加逐轮日志；
 - `/constitution/` 中受影响的长期方向；
 - `/.ai/PROJECT_MEMORY.md`；
 - README 或外部文档；

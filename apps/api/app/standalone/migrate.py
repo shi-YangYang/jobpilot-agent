@@ -1,0 +1,343 @@
+"""Offline portable migration. Source writes must be stopped before export.
+
+Backups contain encryption keys: never log their contents or publish them.
+Import builds and validates a whole directory, then renames it atomically.
+Reverse restore only accepts an empty, migrated PostgreSQL database.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import base64
+import hashlib
+import json
+import os
+import shutil
+from collections import defaultdict
+from datetime import datetime
+from decimal import Decimal
+from pathlib import Path
+from typing import Any, cast
+from uuid import UUID, uuid4
+
+from dotenv import dotenv_values
+from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from app import models  # noqa: F401
+from app.core.checkpoints import checkpoint_context
+from app.core.database import Base
+from app.core.sqlite_migrations import SCHEMA_VERSION, upgrade_database
+
+_MODELS = models
+
+PG_VERSION = "0007_archived_source"
+
+
+def pack(value: Any) -> Any:
+    # Every node is enveloped, including business dictionaries and lists.
+    # User JSON keys can never be mistaken for a transport type marker.
+    if isinstance(value, (UUID, Decimal, datetime, bytes)):
+        return [
+            type(value).__name__,
+            base64.b64encode(value).decode() if isinstance(value, bytes) else str(value),
+        ]
+    if isinstance(value, dict):
+        return ["dict", {key: pack(item) for key, item in cast(dict[str, Any], value).items()}]
+    if isinstance(value, (tuple, list)):
+        return ["list", [pack(item) for item in cast(list[Any], value)]]
+    return ["scalar", value]
+
+
+def unpack(value: Any) -> Any:
+    kind, data = value
+    if kind == "dict":
+        return {key: unpack(item) for key, item in cast(dict[str, Any], data).items()}
+    if kind == "list":
+        return [unpack(item) for item in cast(list[Any], data)]
+    if kind == "scalar":
+        return data
+    constructors = {
+        "UUID": UUID,
+        "Decimal": Decimal,
+        "datetime": datetime.fromisoformat,
+        "bytes": base64.b64decode,
+    }
+    return constructors[kind](data)
+
+
+def config_from(path: Path) -> dict[str, Any]:
+    config: dict[str, Any] = (
+        json.loads(path.read_text()) if path.suffix == ".json" else dict(dotenv_values(path))
+    )
+    if (
+        not config.get("AUTOMATION_MASTER_KEY")
+        or len(base64.b64decode(config["AUTOMATION_MASTER_KEY"], validate=True)) != 32
+    ):
+        raise ValueError("migration_key_required")
+    return config
+
+
+def addresses(config: dict[str, Any], directory: Path) -> tuple[str, str]:
+    if config.get("schema") == 1:
+        return "sqlite+aiosqlite:///" + str(directory / "jobpilot.sqlite"), "sqlite:///" + str(
+            directory / "checkpoints.sqlite"
+        )
+    return config["DATABASE_URL"], config["CHECKPOINT_DATABASE_URL"]
+
+
+async def export_bundle(config_path: Path, destination: Path) -> None:
+    if await asyncio.to_thread(destination.exists):
+        raise ValueError("backup_already_exists")
+    config = config_from(config_path)
+    url, checkpoint_url = addresses(config, config_path.parent)
+    from app.standalone.entry import lock_directory
+
+    source_lock = lock_directory(config_path.parent) if config.get("schema") == 1 else None
+    engine = create_async_engine(url)
+    payload: dict[str, Any] = {
+        "format": 1,
+        "tables": {},
+        "checkpoints": [],
+        "config": {
+            key: value
+            for key, value in config.items()
+            if key == "AUTOMATION_MASTER_KEY" or key.startswith("LLM_")
+        },
+    }
+    serde = JsonPlusSerializer()
+    try:
+        async with engine.begin() as connection:
+            version = await connection.scalar(text("SELECT version_num FROM alembic_version"))
+            if version not in (PG_VERSION, SCHEMA_VERSION):
+                raise ValueError("source_version_unsupported")
+            if engine.dialect.name == "postgresql":
+                names = [table.name for table in Base.metadata.sorted_tables]
+                names += ["checkpoints", "checkpoint_writes", "checkpoint_blobs"]
+                await connection.execute(text("LOCK TABLE " + ", ".join(names) + " IN SHARE MODE"))
+            for table in Base.metadata.sorted_tables:
+                rows = (await connection.execute(select(table))).mappings().all()
+                payload["tables"][table.name] = [pack(dict(row)) for row in rows]
+            async with checkpoint_context(checkpoint_url) as saver:
+                async for checkpoint in saver.alist(None):
+                    data = {
+                        "config": checkpoint.config,
+                        "checkpoint": checkpoint.checkpoint,
+                        "metadata": checkpoint.metadata,
+                        "parent_config": checkpoint.parent_config,
+                        "pending_writes": checkpoint.pending_writes,
+                    }
+                    kind, blob = serde.dumps_typed(data)
+                    payload["checkpoints"].append([kind, base64.b64encode(blob).decode()])
+        body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
+        envelope = {
+            "sha256": hashlib.sha256(body).hexdigest(),
+            "payload": base64.b64encode(body).decode(),
+        }
+        with destination.open("x", encoding="utf8") as stream:
+            json.dump(envelope, stream)
+        await asyncio.to_thread(destination.chmod, 0o600)
+    finally:
+        await engine.dispose()
+        if source_lock is not None:
+            source_lock.close()
+
+
+def read_bundle(source: Path) -> dict[str, Any]:
+    envelope = json.loads(source.read_bytes())
+    body = base64.b64decode(envelope["payload"], validate=True)
+    if hashlib.sha256(body).hexdigest() != envelope["sha256"]:
+        raise ValueError("backup_checksum_invalid")
+    payload = json.loads(body)
+    if payload["format"] != 1 or set(payload["tables"]) != set(Base.metadata.tables):
+        raise ValueError("backup_schema_invalid")
+    if len(base64.b64decode(payload["config"]["AUTOMATION_MASTER_KEY"], validate=True)) != 32:
+        raise ValueError("migration_key_required")
+    return payload
+
+
+async def load_payload(payload: dict[str, Any], url: str, checkpoint_url: str) -> None:
+    from app.automation.crypto import EncryptionService
+    from app.core.config import Settings
+
+    crypto = EncryptionService.from_settings(
+        Settings(automation_master_key=payload["config"]["AUTOMATION_MASTER_KEY"])
+    )
+    engine = create_async_engine(url)
+    try:
+        async with engine.begin() as connection:
+            if engine.dialect.name == "sqlite":
+                await connection.execute(text("PRAGMA foreign_keys=ON"))
+                await connection.execute(text("PRAGMA defer_foreign_keys=ON"))
+            for table in Base.metadata.sorted_tables:
+                if await connection.scalar(select(table).limit(1)) is not None:
+                    raise ValueError("target_not_empty")
+            latest_jobs: list[tuple[UUID, UUID]] = []
+            deferred_links: list[tuple[Any, str, UUID, UUID]] = []
+            for table in Base.metadata.sorted_tables:
+                rows = [unpack(row) for row in payload["tables"][table.name]]
+                if table.name == "evaluation_jobs":
+                    rows.sort(key=lambda row: row["queued_at"])
+                for row in rows:
+                    for foreign_key in table.foreign_keys:
+                        field = foreign_key.parent.name
+                        if foreign_key.column.table is table and row.get(field) is not None:
+                            deferred_links.append((table, field, row["id"], row[field]))
+                            row[field] = None
+                    if table.name == "positions" and row["latest_succeeded_job_id"]:
+                        latest_jobs.append((row["id"], row["latest_succeeded_job_id"]))
+                        row["latest_succeeded_job_id"] = None
+                    if table.name == "automation_settings":
+                        expected = row.get("encryption_key_fingerprint")
+                        if expected and expected != crypto.identifier_hmac(
+                            "desktop-runtime-encryption-key-v1"
+                        ):
+                            raise ValueError("migration_key_mismatch")
+                        row["enabled"] = False
+                        row["emergency_stopped"] = True
+                    if table.name == "automation_actions" and row["status"] in (
+                        "running",
+                        "leased",
+                        "claimed",
+                        "executing",
+                    ):
+                        row["status"] = "unknown"
+                        row["result_code"] = "stopped_after_start"
+                    if table.name == "evaluation_jobs" and row["status"] in ("queued", "running"):
+                        row.update(
+                            status="failed",
+                            error_code="migration_interrupted",
+                            error_summary="迁移前的评估已停止，请手动重试。",
+                        )
+                    await connection.execute(table.insert().values(**row))
+            for position_id, job_id in latest_jobs:
+                await connection.execute(
+                    models.Position.__table__.update()
+                    .where(models.Position.id == position_id)
+                    .values(latest_succeeded_job_id=job_id)
+                )
+            for table, field, identifier, target in deferred_links:
+                await connection.execute(
+                    table.update().where(table.c.id == identifier).values(**{field: target})
+                )
+            if (
+                engine.dialect.name == "sqlite"
+                and (await connection.execute(text("PRAGMA foreign_key_check"))).first()
+            ):
+                raise ValueError("migration_foreign_key_invalid")
+        from app.automation.service import emergency_stop, validate_desktop_encryption_key
+
+        async with async_sessionmaker(engine, expire_on_commit=False)() as session:
+            await validate_desktop_encryption_key(
+                session, Settings(automation_master_key=payload["config"]["AUTOMATION_MASTER_KEY"])
+            )
+            await emergency_stop(
+                session,
+                Settings(automation_master_key=payload["config"]["AUTOMATION_MASTER_KEY"]),
+                True,
+            )
+        # These files live in an unpublished staging directory until both succeed.
+        serde = JsonPlusSerializer()
+        async with checkpoint_context(checkpoint_url) as saver:
+            await saver.setup()
+            for kind, blob in reversed(payload["checkpoints"]):
+                item = cast(dict[str, Any], serde.loads_typed((kind, base64.b64decode(blob))))
+                config = item["parent_config"] or {
+                    "configurable": {
+                        key: value
+                        for key, value in item["config"]["configurable"].items()
+                        if key != "checkpoint_id"
+                    }
+                }
+                saved = await saver.aput(
+                    config,
+                    item["checkpoint"],
+                    item["metadata"],
+                    item["checkpoint"].get("channel_versions", {}),
+                )
+                tasks: dict[str, list[Any]] = defaultdict(list)
+                for task, channel, value in cast(
+                    list[tuple[str, str, Any]], item["pending_writes"] or []
+                ):
+                    tasks[task].append((channel, value))
+                for task, writes in tasks.items():
+                    await saver.aput_writes(saved, writes, task)
+                check = await saver.aget_tuple(saved)
+                if check is None or check.checkpoint != item["checkpoint"]:
+                    raise ValueError("checkpoint_validation_failed")
+    finally:
+        await engine.dispose()
+
+
+async def import_bundle(source: Path, destination: Path) -> None:
+    if await asyncio.to_thread(destination.exists):
+        raise ValueError("target_already_exists")
+    payload = read_bundle(source)
+    destination.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    stage = destination.with_name(destination.name + ".importing-" + uuid4().hex)
+    stage.mkdir(mode=0o700)
+    try:
+        upgrade_database(stage / "jobpilot.sqlite")
+        await load_payload(
+            payload,
+            "sqlite+aiosqlite:///" + str(stage / "jobpilot.sqlite"),
+            "sqlite:///" + str(stage / "checkpoints.sqlite"),
+        )
+        (stage / "standalone.json").write_text(json.dumps({"schema": 1, **payload["config"]}))
+        for file in stage.iterdir():
+            file.chmod(0o600)
+        # Atomic publication of config + business + workflow database together.
+        stage.rename(destination)
+    except BaseException:
+        shutil.rmtree(stage)
+        raise
+
+
+async def restore_pg(source: Path, config_path: Path) -> None:
+    config = config_from(config_path)
+    if config.get("schema") == 1:
+        raise ValueError("postgres_target_required")
+    payload = read_bundle(source)
+    if payload["config"]["AUTOMATION_MASTER_KEY"] != config["AUTOMATION_MASTER_KEY"]:
+        raise ValueError("target_key_mismatch")
+    engine = create_async_engine(config["DATABASE_URL"])
+    try:
+        async with engine.connect() as connection:
+            if (
+                await connection.scalar(text("SELECT version_num FROM alembic_version"))
+                != PG_VERSION
+            ):
+                raise ValueError("target_version_unsupported")
+    finally:
+        await engine.dispose()
+    await load_payload(payload, config["DATABASE_URL"], config["CHECKPOINT_DATABASE_URL"])
+
+
+def main() -> None:
+    os.umask(0o077)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command", choices=["export", "import", "restore-pg"])
+    parser.add_argument("--config", type=Path)
+    parser.add_argument("--bundle", required=True, type=Path)
+    parser.add_argument("--destination", type=Path)
+    parser.add_argument("--source-stopped", action="store_true")
+    args = parser.parse_args()
+    if args.command == "export":
+        if not args.source_stopped or not args.config:
+            parser.error("stop source writes and supply --source-stopped --config")
+        asyncio.run(export_bundle(args.config.resolve(), args.bundle.resolve()))
+    elif args.command == "import":
+        if not args.destination:
+            parser.error("--destination required (must not exist)")
+        asyncio.run(import_bundle(args.bundle.resolve(), args.destination.resolve()))
+    else:
+        if not args.config or not args.source_stopped:
+            parser.error("empty stopped target --config required")
+        asyncio.run(restore_pg(args.bundle.resolve(), args.config.resolve()))
+    print("migration_operation_completed")
+
+
+if __name__ == "__main__":
+    main()

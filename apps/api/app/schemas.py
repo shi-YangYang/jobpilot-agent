@@ -252,6 +252,10 @@ class TrackingPatch(APIModel):
     next_action: str | None = Field(default=None, max_length=2000)
 
 
+class ArchiveRequest(APIModel):
+    restore_to: Literal["saved", "applied", "interviewing", "offered", "rejected"] | None = None
+
+
 class CorrectionCreate(APIModel):
     source_job_id: UUID
     target_path: str = Field(min_length=1, max_length=300)
@@ -265,6 +269,11 @@ class CorrectionRead(CorrectionCreate):
 
 
 class PositionSummary(APIModel):
+    list_scope: str = "unknown"
+    application_stage: str | None = None
+    archived_from_status: str | None = None
+    latest_score: float | None = None
+    recommendation: str | None = None
     id: UUID
     title: str | None
     company: str | None

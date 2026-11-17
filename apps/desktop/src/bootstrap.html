@@ -11,8 +11,8 @@
     <style>
       :root {
         font-family: "Microsoft YaHei", sans-serif;
-        color: #e2e8f0;
-        background: #08111f;
+        color: #243247;
+        background: #f6f8fb;
       }
       body {
         min-height: 100vh;
@@ -23,22 +23,22 @@
       main {
         width: min(620px, calc(100vw - 48px));
         padding: 36px;
-        border: 1px solid #24364e;
-        border-radius: 18px;
-        background: #0f1d30;
-        box-shadow: 0 24px 80px #0008;
+        border: 1px solid #e6eaf0;
+        border-radius: 10px;
+        background: #fff;
+        box-shadow: none;
       }
       .eyebrow {
-        color: #67e8f9;
+        color: #3067d6;
         font-weight: 700;
         letter-spacing: 0.12em;
       }
       h1 {
         margin: 8px 0;
-        font-size: 34px;
+        font-size: clamp(24px, 4vw, 30px);
       }
       #message {
-        color: #b8c6d9;
+        color: #728094;
         line-height: 1.7;
       }
       #phase {
@@ -46,8 +46,8 @@
         margin-top: 18px;
         padding: 8px 12px;
         border-radius: 999px;
-        background: #172a44;
-        color: #bfdbfe;
+        background: #edf2fc;
+        color: #3067d6;
       }
       .actions {
         display: flex;
@@ -62,22 +62,33 @@
         border-radius: 8px;
         cursor: pointer;
         color: white;
-        background: #2563eb;
+        background: #3067d6;
         font-weight: 700;
       }
       button.secondary {
-        background: #334155;
+        background: #e9edf4;
+        color: #465469;
       }
       #developer {
         display: none;
         margin-top: 24px;
-        color: #fde68a;
+        color: #8a4b08;
+      }
+      button:focus-visible {
+        outline: 2px solid #3067d6;
+        outline-offset: 4px;
+      }
+      @media (max-width: 480px) {
+        main {
+          width: calc(100vw - 32px);
+          padding: 24px;
+        }
       }
     </style>
   </head>
   <body>
     <main>
-      <div class="eyebrow">JOBPILOT DESKTOP</div>
+      <div class="eyebrow">JobPilot 桌面应用</div>
       <h1>正在准备你的工作空间</h1>
       <p id="message">正在初始化桌面服务…</p>
       <span id="phase">初始化</span>

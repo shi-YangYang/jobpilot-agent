@@ -39,6 +39,9 @@ interface JobPilotDesktopBridge {
   subscribeState(listener: (state: JobPilotDesktopState) => void): () => void
   retryCore(): Promise<void>
   importLegacyConfig(): Promise<boolean>
+  selectAttachment(
+    conversationId: string,
+  ): Promise<{ id: string; summary: string; fileName: string } | null>
   openBoss(): Promise<void>
   takeOverBoss(): Promise<void>
   clearBossSession(): Promise<void>

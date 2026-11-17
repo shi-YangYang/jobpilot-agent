@@ -22,18 +22,17 @@
 
 按顺序阅读：
 
-1. 当前 `/specs/spec-NNN-short-name/spec.md`；
-2. Spec 已批准时阅读同目录 `plan.md`；
-3. `related_decisions` 列出的 `/.ai/decisions/DEC-*.md`；
-4. 当前任务交接文件；
-5. 工作区状态和与任务相关的现有实现。
+1. 当前 `/specs/spec-NNN-short-name/spec.md`，含批准、实施要点与交付结果；
+2. `related_decisions` 列出的 `/.ai/decisions/DEC-*.md`；
+3. 当前任务交接消息；
+4. 工作区状态和与任务相关的现有实现。
 
 ## 按条件必读文件
 
 - 恢复中断流程：`/.ai/prompts/context-recovery.md`；
-- 实施完成：实施报告和 `/.ai/workflows/acceptance.md`；
-- 验收失败：最新 `acceptance.md` 和 `/.ai/workflows/rework.md`；
-- 返工任务：所有未关闭失败项和上一轮返工报告；
+- 实施完成：实施结果消息和 `/.ai/workflows/acceptance.md`；
+- 验收失败：最新验收反馈和 `/.ai/workflows/rework.md`；
+- 返工任务：所有未关闭失败项和上一轮返工结果消息；
 - Git 操作：`/.ai/rules/git.md`；
 - 业务代码变更：`/.ai/rules/code-change.md`；
 - 测试或验收：`/.ai/rules/testing.md`。
@@ -56,7 +55,7 @@
 
 ## 执行效率
 
-- 子 Agent 主要通过仓库交接恢复上下文；平台支持时使用最小对话分叉，不默认复制完整聊天历史；
+- 子 Agent 主要通过当前 Spec 与交接消息恢复上下文；平台支持时使用最小对话分叉，不默认复制完整聊天历史；
 - 分派前要求 Plan/交接列出 G0 至 G4 规范命令、环境所有权和验证账本；
 - 为每个候选指定唯一 G4 所有者，默认验收 Agent；小型返工实施 Agent不运行 G4；
 - 验收 Agent复用规范测试入口和有效 G2/G3 证据，通过不同数据/边界/断言保持独立，不重建脚手架；
@@ -64,4 +63,4 @@
 - 同一失败命令没有相关变化时要求先分析根因；
 - 只在里程碑、阻塞或异常重复时询问状态，不用固定频率打断 Agent；
 - 不设置任意时间上限，不以效率为由降低 SDD 或独立验收标准。
-- 执行中只更新 Spec 状态、当前交接/报告和 Project Memory；最终 PASS 后一次性同步外部文档。
+- 每个功能目录始终只有 `spec.md`；执行中更新其中的当前状态与必要证据索引，以及 Project Memory 的任务摘要，过程通过消息交接；最终 PASS 后收敛交付结果并一次性同步外部文档。

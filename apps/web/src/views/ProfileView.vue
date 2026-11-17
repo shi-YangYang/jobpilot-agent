@@ -140,11 +140,20 @@ const saveMutation = useMutation({
   <section>
     <header class="page-heading">
       <div>
-        <h1>我的画像</h1>
+        <h1>我的资料</h1>
         <p class="subtle">空字段保持未知；只填写你能够确认的信息。</p>
       </div>
     </header>
-    <el-form label-position="top" class="card" @submit.prevent="saveMutation.mutate()">
+    <el-alert
+      v-if="profile.isError.value"
+      title="画像加载失败"
+      :description="profile.error.value?.message"
+      type="error"
+      :closable="false"
+      ><el-button text @click="profile.refetch()">重新加载</el-button></el-alert
+    >
+    <el-form v-else label-position="top" class="card" @submit.prevent="saveMutation.mutate()">
+      <h2>求职方向与技能</h2>
       <div class="grid-2">
         <el-form-item label="目标岗位"
           ><el-input v-model="form.targetRoles" placeholder="后端工程师, AI 工程师"
@@ -166,48 +175,55 @@ const saveMutation = useMutation({
             :rows="3"
             placeholder="Python, FastAPI, PostgreSQL"
         /></el-form-item>
-        <el-form-item label="明确未掌握技能"
-          ><el-input
-            v-model="form.absentSkills"
-            type="textarea"
-            :rows="3"
-            placeholder="只有你明确确认时填写"
-        /></el-form-item>
       </div>
-      <h3>项目经历</h3>
-      <div class="grid-2">
-        <el-form-item label="项目名称"><el-input v-model="form.projectName" /></el-form-item>
-        <el-form-item label="项目说明"><el-input v-model="form.projectDescription" /></el-form-item>
-      </div>
-      <h3>教育经历</h3>
-      <div class="grid-2">
-        <el-form-item label="学校"><el-input v-model="form.educationSchool" /></el-form-item>
-        <el-form-item label="学历"><el-input v-model="form.educationDegree" /></el-form-item>
-      </div>
-      <h3>岗位偏好</h3>
-      <div class="grid-3">
-        <el-form-item label="期望地点"
-          ><el-input v-model="form.locations" placeholder="上海, 远程"
-        /></el-form-item>
-        <el-form-item label="最低期望薪资"
-          ><el-input-number v-model="form.salaryMin" :min="0" style="width: 100%"
-        /></el-form-item>
-        <el-form-item label="工作方式"
-          ><el-input v-model="form.workMode" placeholder="远程 / 混合 / 线下"
-        /></el-form-item>
-      </div>
-      <el-form-item label="具体岗位偏好"
-        ><el-input v-model="form.rolePreferences" placeholder="例如：偏好平台工程、基础设施" />
-      </el-form-item>
-      <el-checkbox v-model="form.hardLocation">地点是不可妥协的硬性偏好</el-checkbox>
+      <el-collapse
+        ><el-collapse-item title="补充已确认的技能缺项（选填）" name="absent">
+          <el-form-item label="明确未掌握技能"
+            ><el-input
+              v-model="form.absentSkills"
+              type="textarea"
+              :rows="3"
+              placeholder="只有你明确确认时填写"
+          /></el-form-item> </el-collapse-item
+        ><el-collapse-item title="补充项目经历" name="projects">
+          <div class="grid-2">
+            <el-form-item label="项目名称"><el-input v-model="form.projectName" /></el-form-item>
+            <el-form-item label="项目说明"
+              ><el-input v-model="form.projectDescription"
+            /></el-form-item>
+          </div> </el-collapse-item
+        ><el-collapse-item title="补充教育经历" name="education">
+          <div class="grid-2">
+            <el-form-item label="学校"><el-input v-model="form.educationSchool" /></el-form-item>
+            <el-form-item label="学历"><el-input v-model="form.educationDegree" /></el-form-item>
+          </div> </el-collapse-item
+        ><el-collapse-item title="补充岗位偏好" name="preferences">
+          <div class="grid-3">
+            <el-form-item label="期望地点"
+              ><el-input v-model="form.locations" placeholder="上海, 远程"
+            /></el-form-item>
+            <el-form-item label="最低期望薪资"
+              ><el-input-number v-model="form.salaryMin" :min="0" style="width: 100%"
+            /></el-form-item>
+            <el-form-item label="工作方式"
+              ><el-input v-model="form.workMode" placeholder="远程 / 混合 / 线下"
+            /></el-form-item>
+          </div>
+          <el-form-item label="具体岗位偏好"
+            ><el-input v-model="form.rolePreferences" placeholder="例如：偏好平台工程、基础设施" />
+          </el-form-item>
+          <el-checkbox v-model="form.hardLocation">地点是不可妥协的硬性偏好</el-checkbox>
+        </el-collapse-item></el-collapse
+      >
       <div class="actions" style="margin-top: 24px">
         <el-button
           native-type="submit"
           type="primary"
           size="large"
           :loading="saveMutation.isPending.value"
-          >保存画像</el-button
-        ><span class="subtle">来源：用户手动填写</span>
+          :disabled="profile.isLoading.value"
+          >保存资料</el-button
+        >
       </div>
     </el-form>
   </section>

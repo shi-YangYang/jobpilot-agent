@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { labelFor } from '../presentation'
 import { onMounted, ref } from 'vue'
 
 import { automationApi, type JobNotification } from '../api/automation'
@@ -7,6 +8,7 @@ const items = ref<JobNotification[]>([])
 
 async function load() {
   items.value = await automationApi.notifications()
+  await Promise.all(items.value.filter((item) => !item.read_at).map((item) => mark(item)))
 }
 async function mark(item: JobNotification, processed = false) {
   const updated = processed
@@ -19,13 +21,6 @@ onMounted(load)
 
 <template>
   <section class="page-stack">
-    <header class="page-heading">
-      <div>
-        <p class="eyebrow">NOTIFICATIONS</p>
-        <h1>通知中心</h1>
-        <p>摘要经过脱敏，不包含完整聊天、联系方式、JD、简历或密钥。</p>
-      </div>
-    </header>
     <el-card>
       <div
         v-for="item in items"
@@ -33,16 +28,11 @@ onMounted(load)
         :class="['notification-row', { unread: !item.read_at }]"
       >
         <div>
-          <el-tag>{{ item.type }}</el-tag>
+          <el-tag>{{ labelFor(item.type) }}</el-tag>
           <p>{{ item.safe_summary }}</p>
           <small>{{ new Date(item.created_at).toLocaleString('zh-CN') }}</small>
         </div>
-        <div class="button-row">
-          <el-button v-if="!item.read_at" @click="mark(item)">标为已读</el-button
-          ><el-button v-if="!item.processed_at" type="primary" @click="mark(item, true)"
-            >标为已处理</el-button
-          >
-        </div>
+        <router-link v-if="item.target_url" :to="item.target_url">查看事项</router-link>
       </div>
       <el-empty v-if="!items.length" description="暂无通知" />
     </el-card>

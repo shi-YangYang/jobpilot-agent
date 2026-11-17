@@ -4,11 +4,10 @@ import HomeView from '../views/HomeView.vue'
 import AutomationSettingsView from '../views/AutomationSettingsView.vue'
 import CalendarView from '../views/CalendarView.vue'
 import ConversationView from '../views/ConversationView.vue'
-import NotificationView from '../views/NotificationView.vue'
-import PipelineView from '../views/PipelineView.vue'
+
 import PositionView from '../views/PositionView.vue'
 import ProfileView from '../views/ProfileView.vue'
-import StatsView from '../views/StatsView.vue'
+
 import DeveloperConnectorView from '../views/DeveloperConnectorView.vue'
 
 const developerRoutes = window.jobpilotDesktop?.developerMode
@@ -22,11 +21,36 @@ export const router = createRouter({
     { path: '/profile', component: ProfileView },
     { path: '/positions/:id', component: PositionView, props: true },
     { path: '/automation/settings', component: AutomationSettingsView },
-    { path: '/automation/pipeline', component: PipelineView },
+    {
+      path: '/automation/pipeline',
+      redirect: (to) => ({
+        path:
+          typeof to.query.position_id === 'string'
+            ? `/positions/${encodeURIComponent(to.query.position_id)}`
+            : '/',
+        query: { ...to.query, tab: 'applications' },
+      }),
+    },
     { path: '/automation/conversations', component: ConversationView },
     { path: '/automation/calendar', component: CalendarView },
-    { path: '/automation/notifications', component: NotificationView },
-    { path: '/automation/stats', component: StatsView },
+    {
+      path: '/automation/notifications',
+      redirect: (to) => ({
+        path: '/automation/conversations',
+        query: { ...to.query, tab: 'notifications' },
+      }),
+    },
+    {
+      path: '/automation/approvals',
+      redirect: (to) => ({
+        path: '/automation/conversations',
+        query: { ...to.query, tab: 'approvals' },
+      }),
+    },
+    {
+      path: '/automation/stats',
+      redirect: (to) => ({ path: '/', query: { ...to.query, tab: 'stats' } }),
+    },
     ...developerRoutes,
   ],
 })

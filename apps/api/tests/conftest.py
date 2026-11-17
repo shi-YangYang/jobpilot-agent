@@ -37,12 +37,29 @@ def anyio_backend() -> str:
 
 @pytest.fixture(scope="session")
 async def running_app() -> AsyncIterator[None]:
+    if os.environ.get("JOBPILOT_TEST_DATABASE_SCOPE") == "isolated_sqlite":
+        from pathlib import Path
+        from app.core.sqlite_migrations import upgrade_database
+        upgrade_database(Path(os.environ["DATABASE_URL"].removeprefix("sqlite+aiosqlite:///")))
     async with app.router.lifespan_context(app):
         yield
 
 
 @pytest.fixture
 async def clean_business_data() -> AsyncIterator[None]:
+    if os.environ.get("JOBPILOT_TEST_DATABASE_SCOPE") == "isolated_sqlite":
+        from pathlib import Path
+        from sqlalchemy import delete
+        from app.core.database import Base
+        database = Path(os.environ["DATABASE_URL"].removeprefix("sqlite+aiosqlite:///"))
+        if not database.resolve().is_relative_to(Path("/tmp/jobpilot-spec006").resolve()):
+            raise RuntimeError("refusing_nonisolated_sqlite")
+        async with SessionFactory() as session:
+            for table in reversed(Base.metadata.sorted_tables):
+                await session.execute(delete(table))
+            await session.commit()
+        yield
+        return
     if os.environ.get("JOBPILOT_TEST_DATABASE_SCOPE") != "isolated_compose_project":
         raise RuntimeError(
             "refusing_to_truncate_nonisolated_database: run tests through "

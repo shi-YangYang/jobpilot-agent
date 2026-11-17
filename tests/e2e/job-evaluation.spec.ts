@@ -64,6 +64,7 @@ test('complete evaluation, evidence, tracking, correction, reevaluation and dele
   })
   expect(trackingSeed.ok()).toBeTruthy()
   await page.reload()
+  await page.getByRole('tab', { name: '求职进度', exact: true }).click()
   await expect(page.getByPlaceholder('选择最近联系时间')).toHaveValue('2026-08-21 10:30')
   await expect(page.getByPlaceholder('选择跟进时间')).toHaveValue('2026-08-21 11:45')
 
@@ -113,6 +114,7 @@ test('failed evaluation retries as a separate successful attempt', async ({ page
   expect(failedDetail.jobs[0].provider_requests).toBe(1)
   await page.getByRole('button', { name: '重试为新任务' }).click()
   await expect(page.getByText('建议跳过')).toBeVisible({ timeout: 20_000 })
+  await page.getByRole('tab', { name: '历史', exact: true }).click()
   await expect(page.getByText('失败', { exact: true })).toBeVisible()
 
   await page.getByRole('button', { name: '删除岗位' }).click()

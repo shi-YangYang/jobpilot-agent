@@ -43,6 +43,14 @@ export interface SearchTask {
   updated_at: string
 }
 
+export interface AutomationRun {
+  id: string
+  search_task_id: string | null
+  status: string
+  stop_reason: string | null
+  created_at: string
+}
+
 export interface MessageTemplate {
   id: string
   kind: 'outreach' | 'follow_up' | 'low_risk_reply'
@@ -240,6 +248,7 @@ export const automationApi = {
       method: 'POST',
       body: JSON.stringify(body),
     }),
+  runs: () => request<AutomationRun[]>('/api/automation/runs'),
   createRun: (searchTaskId: string) =>
     request('/api/automation/runs', {
       method: 'POST',

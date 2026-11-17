@@ -45,10 +45,16 @@ export async function saveProfile(body: ProfileWrite): Promise<Profile> {
   return unwrap(await client.PUT('/api/profile', { body }))
 }
 
-export async function getPositions(status?: string): Promise<PositionList> {
+export async function getPositions(
+  status?: string,
+  scope?: 'favorites' | 'applications' | 'archived' | 'unknown',
+  stage?: 'applied' | 'interviewing' | 'offered' | 'rejected',
+  query?: string,
+  page = 1,
+): Promise<PositionList> {
   return unwrap(
     await client.GET('/api/positions', {
-      params: { query: { application_status: status, page: 1, page_size: 100 } },
+      params: { query: { application_status: status, scope, stage, query, page, page_size: 20 } },
     }),
   )
 }
@@ -112,4 +118,23 @@ export async function deletePosition(id: string): Promise<void> {
     const error = response.error as APIError | undefined
     throw new Error(error?.message ?? '删除失败。')
   }
+}
+
+export async function archivePosition(id: string) {
+  return unwrap(
+    await client.POST('/api/positions/{position_id}/archive', {
+      params: { path: { position_id: id } },
+    }),
+  )
+}
+export async function restorePosition(
+  id: string,
+  restore_to?: 'saved' | 'applied' | 'interviewing' | 'offered' | 'rejected',
+) {
+  return unwrap(
+    await client.POST('/api/positions/{position_id}/restore', {
+      params: { path: { position_id: id } },
+      body: { restore_to },
+    }),
+  )
 }

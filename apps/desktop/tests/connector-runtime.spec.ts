@@ -6,6 +6,7 @@ import type {
   VisibleMessage,
 } from "../src/contracts";
 import {
+  attachmentMatches,
   ConnectorCommandExecutor,
   ConnectorPageScheduler,
   type ConnectorCommandPort,
@@ -21,6 +22,212 @@ import {
   type WebContentsPort,
 } from "../src/connectors/boss/connector";
 import { MessageSyncCursor } from "../src/message-sync";
+
+describe("fair Connector polling", () => {
+  it("acceptance replaces a cancelled pending kind before active work finishes", async () => {
+    const scheduler = new ConnectorPageScheduler();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const active = scheduler.poll("command", () => true, () => gate);
+    const stale = vi.fn(() => Promise.resolve("stale"));
+    const cancelled = scheduler.poll("message", () => true, stale);
+    scheduler.cancelPending();
+    const fresh = vi.fn(() => Promise.resolve("fresh-generation"));
+    const replacement = scheduler.poll("message", () => true, fresh);
+    expect(await cancelled).toEqual({ ran: false });
+    expect(fresh).not.toHaveBeenCalled();
+    expect(await scheduler.tryRun(() => Promise.resolve("overlap"))).toEqual({ ran: false });
+    release();
+    await active;
+    expect(await replacement).toEqual({ ran: true, value: "fresh-generation" });
+    await scheduler.waitForIdle();
+    expect(stale).not.toHaveBeenCalled();
+    expect(fresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("services every kind with equal command and message timer intervals", async () => {
+    vi.useFakeTimers();
+    try {
+      const scheduler = new ConnectorPageScheduler();
+      const counts = { command: 0, message: 0, heartbeat: 0 };
+      let owners = 0;
+      let maximumOwners = 0;
+      const tick = (kind: keyof typeof counts) =>
+        scheduler.poll(
+          kind,
+          () => true,
+          async () => {
+            owners += 1;
+            maximumOwners = Math.max(maximumOwners, owners);
+            counts[kind] += 1;
+            await new Promise<void>((resolve) => setTimeout(resolve, 10));
+            owners -= 1;
+          },
+        );
+      const timers = [
+        setInterval(() => void tick("command"), 500),
+        setInterval(() => void tick("message"), 500),
+        setInterval(() => void tick("heartbeat"), 750),
+      ];
+      await vi.advanceTimersByTimeAsync(3050);
+      timers.forEach(clearInterval);
+      await scheduler.waitForIdle();
+      expect(counts).toEqual({ command: 6, message: 6, heartbeat: 4 });
+      expect(maximumOwners).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("coalesces repeated ticks and preserves FIFO while a command is slow", async () => {
+    const scheduler = new ConnectorPageScheduler();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const trace: string[] = [];
+    const active = scheduler.poll(
+      "command",
+      () => true,
+      async () => {
+        trace.push("command");
+        await gate;
+      },
+    );
+    const message = scheduler.poll(
+      "message",
+      () => true,
+      () => {
+        trace.push("message");
+        return Promise.resolve();
+      },
+    );
+    const heartbeat = scheduler.poll(
+      "heartbeat",
+      () => true,
+      () => {
+        trace.push("heartbeat");
+        return Promise.resolve();
+      },
+    );
+    for (let index = 0; index < 50; index += 1) {
+      for (const kind of ["command", "message", "heartbeat"] as const) {
+        expect(
+          await scheduler.poll(
+            kind,
+            () => true,
+            () => {
+              trace.push("duplicate");
+              return Promise.resolve();
+            },
+          ),
+        ).toEqual({ ran: false });
+      }
+    }
+    expect(
+      await scheduler.tryRun(() => {
+        trace.push("readonly-overlap");
+        return Promise.resolve();
+      }),
+    ).toEqual({ ran: false });
+    release();
+    await Promise.all([active, message, heartbeat, scheduler.waitForIdle()]);
+    expect(trace).toEqual(["command", "message", "heartbeat"]);
+  });
+
+  it("cancels waiting polls on stop but keeps ownership until active work ends", async () => {
+    const scheduler = new ConnectorPageScheduler();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const active = scheduler.poll(
+      "command",
+      () => true,
+      () => gate,
+    );
+    const stale = vi.fn(() => Promise.resolve());
+    const pending = scheduler.poll("message", () => true, stale);
+    let idle = false;
+    const waiting = scheduler.waitForIdle().then(() => {
+      idle = true;
+    });
+    scheduler.cancelPending();
+    expect(await pending).toEqual({ ran: false });
+    expect(idle).toBe(false);
+    release();
+    await Promise.all([active, waiting]);
+    expect(idle).toBe(true);
+    expect(stale).not.toHaveBeenCalled();
+    expect(
+      await scheduler.poll(
+        "message",
+        () => true,
+        () => Promise.resolve("new-generation"),
+      ),
+    ).toEqual({ ran: true, value: "new-generation" });
+  });
+
+  it("rechecks connection identity at dequeue and waits for the whole queue", async () => {
+    const scheduler = new ConnectorPageScheduler();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let connection = {};
+    const original = connection;
+    const active = scheduler.tryRun(() => gate);
+    const stale = vi.fn(() => Promise.resolve());
+    const pending = scheduler.poll(
+      "command",
+      () => connection === original,
+      stale,
+    );
+    let messageRelease!: () => void;
+    const messageGate = new Promise<void>((resolve) => {
+      messageRelease = resolve;
+    });
+    const message = scheduler.poll(
+      "message",
+      () => true,
+      () => messageGate,
+    );
+    connection = {};
+    let idle = false;
+    const waiting = scheduler.waitForIdle().then(() => {
+      idle = true;
+    });
+    release();
+    await active;
+    expect(await pending).toEqual({ ran: false });
+    expect(stale).not.toHaveBeenCalled();
+    expect(idle).toBe(false);
+    messageRelease();
+    await Promise.all([message, waiting]);
+    expect(idle).toBe(true);
+  });
+
+  it("releases rejected work and services the next kind", async () => {
+    const scheduler = new ConnectorPageScheduler();
+    const failed = scheduler.poll(
+      "command",
+      () => true,
+      () => Promise.reject(new Error("claim unavailable")),
+    );
+    const message = scheduler.poll(
+      "message",
+      () => true,
+      () => Promise.resolve("synced"),
+    );
+    await expect(failed).rejects.toThrow("claim unavailable");
+    expect(await message).toEqual({ ran: true, value: "synced" });
+    await scheduler.waitForIdle();
+    expect(await scheduler.tryRun(() => Promise.resolve("readonly"))).toEqual({
+      ran: true,
+      value: "readonly",
+    });
+  });
+});
 
 const capability: Capability = {
   kind: "conversation",
@@ -639,4 +846,26 @@ describe("deterministic Connector command and message synchronization", () => {
       },
     ]);
   });
+});
+
+it("invalidates an attachment approval when bytes change, and rejects legacy versions", async () => {
+  const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { createHash } = await import("node:crypto");
+  const dir = mkdtempSync(join(tmpdir(), "jobpilot-synthetic-"));
+  try {
+    const file = join(dir, "synthetic.txt");
+    writeFileSync(file, "synthetic version one");
+    const version =
+      "sha256:" +
+      createHash("sha256").update("synthetic version one").digest("hex");
+    expect(attachmentMatches(file, version)).toBe(true);
+    expect(attachmentMatches(file, "resume-v1")).toBe(false);
+    writeFileSync(file, "synthetic version two");
+    expect(attachmentMatches(file, version)).toBe(false);
+    expect(attachmentMatches(join(dir, "absent"), version)).toBe(false);
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
 });

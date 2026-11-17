@@ -3,6 +3,7 @@ import path from "node:path";
 
 export interface DesktopRuntimeManifest {
   schema_version: 1;
+  runtime_kind?: "standalone";
   app_version: string;
   compose_project: "jobpilot";
   compose_file: string;
@@ -66,6 +67,29 @@ export function parseRuntimeManifest(value: unknown): DesktopRuntimeManifest {
     throw new Error("runtime_manifest_invalid");
   }
   const record = value as Record<string, unknown>;
+  if (record.runtime_kind === "standalone") {
+    if (
+      record.schema_version !== 1 ||
+      record.app_version !== "0.3.0" ||
+      record.frontend_origin !== "http://127.0.0.1:8080" ||
+      Object.keys(record).sort().join(",") !==
+        "app_version,frontend_origin,runtime_kind,schema_version"
+    )
+      throw new Error("runtime_manifest_invalid");
+    return {
+      schema_version: 1,
+      runtime_kind: "standalone",
+      app_version: "0.3.0",
+      frontend_origin: record.frontend_origin,
+      compose_project: "jobpilot",
+      compose_file: "unused",
+      environment_template: "unused",
+      required_services: ["db", "backend", "frontend"],
+      backend_image: "",
+      frontend_image: "",
+      image_tag: "",
+    };
+  }
   if (Object.keys(record).some((key) => !allowedKeys.has(key))) {
     throw new Error("runtime_manifest_unknown_field");
   }

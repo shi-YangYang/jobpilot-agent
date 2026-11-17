@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { labelFor } from '../presentation'
 import { ElMessage } from 'element-plus'
 import { onMounted, ref, watch } from 'vue'
 
@@ -11,7 +12,10 @@ const sort = ref<'updated' | 'score'>('updated')
 const timeline = ref<TimelineEvent[]>([])
 const timelinePositionId = ref<string | null>(null)
 
+const loadError = ref('')
+
 async function load() {
+  loadError.value = ''
   try {
     const result = await automationApi.pipeline(query.value, status.value)
     items.value = result.sort((left, right) =>
@@ -20,7 +24,7 @@ async function load() {
         : Date.parse(right.updated_at) - Date.parse(left.updated_at),
     )
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : 'Pipeline 加载失败。')
+    loadError.value = error instanceof Error ? error.message : '求职进度加载失败。'
   }
 }
 
@@ -29,7 +33,7 @@ async function loadTimeline(positionId: string) {
     timeline.value = await automationApi.timeline(positionId)
     timelinePositionId.value = positionId
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '统一时间线加载失败。')
+    ElMessage.error(error instanceof Error ? error.message : '时间线加载失败。')
   }
 }
 
@@ -41,15 +45,29 @@ onMounted(load)
   <section class="page-stack">
     <header class="page-heading">
       <div>
-        <p class="eyebrow">PIPELINE</p>
-        <h1>岗位 Pipeline</h1>
-        <p>状态只来自明确平台事件、用户操作或可追溯规则。</p>
+        <h1>求职进度</h1>
+        <p>跟踪每个岗位的投递、沟通和面试。</p>
       </div>
     </header>
+    <el-alert v-if="loadError" :title="loadError" type="error" :closable="false" show-icon
+      ><el-button text type="primary" @click="load">重新加载</el-button></el-alert
+    >
     <el-card>
       <div class="toolbar">
-        <el-input v-model="query" clearable placeholder="搜索岗位或公司" @keyup.enter="load" />
-        <el-select v-model="status" clearable placeholder="全部状态" @change="load">
+        <el-input
+          v-model="query"
+          aria-label="搜索岗位或公司"
+          clearable
+          placeholder="搜索岗位或公司"
+          @keyup.enter="load"
+        />
+        <el-select
+          v-model="status"
+          aria-label="筛选投递状态"
+          clearable
+          placeholder="全部状态"
+          @change="load"
+        >
           <el-option
             v-for="value in [
               'saved',
@@ -62,7 +80,7 @@ onMounted(load)
               'closed',
             ]"
             :key="value"
-            :label="value"
+            :label="labelFor(value)"
             :value="value"
           />
         </el-select>
@@ -71,26 +89,52 @@ onMounted(load)
           ><el-radio-button value="score">匹配分</el-radio-button></el-radio-group
         >
       </div>
-      <el-table :data="items" empty-text="暂无岗位">
-        <el-table-column prop="title" label="岗位" />
-        <el-table-column prop="company" label="公司" />
-        <el-table-column prop="application_status" label="状态" />
-        <el-table-column prop="latest_score" label="匹配分" />
-        <el-table-column prop="recommendation" label="建议" />
+      <el-table class="pipeline-table" :data="items" empty-text="暂无岗位">
+        <el-table-column prop="title" label="岗位" min-width="180" />
+        <el-table-column prop="company" label="公司" min-width="140" />
+        <el-table-column label="状态" min-width="110"
+          ><template #default="scope">{{
+            labelFor(scope.row.application_status)
+          }}</template></el-table-column
+        >
+        <el-table-column label="匹配分" width="90"
+          ><template #default="scope">{{
+            scope.row.latest_score ?? '待评估'
+          }}</template></el-table-column
+        >
+        <el-table-column label="建议" min-width="110"
+          ><template #default="scope">{{
+            labelFor(scope.row.recommendation)
+          }}</template></el-table-column
+        >
         <el-table-column label="详情" width="220"
           ><template #default="scope">
             <div class="button-row">
               <router-link :to="`/positions/${scope.row.id}`">查看证据</router-link>
-              <el-button link type="primary" @click="loadTimeline(scope.row.id)"
-                >统一时间线</el-button
-              >
+              <el-button link type="primary" @click="loadTimeline(scope.row.id)">时间线</el-button>
             </div></template
           ></el-table-column
         >
       </el-table>
+      <div class="pipeline-mobile">
+        <el-card v-for="item in items" :key="item.id" shadow="never">
+          <div class="card-title">
+            <router-link :to="`/positions/${item.id}`"
+              ><strong>{{ item.title || '未命名岗位' }}</strong></router-link
+            ><el-tag>{{ labelFor(item.application_status) }}</el-tag>
+          </div>
+          <p class="muted">{{ item.company || '公司信息未知' }}</p>
+          <p>匹配分：{{ item.latest_score ?? '待评估' }} · {{ labelFor(item.recommendation) }}</p>
+          <div class="button-row">
+            <router-link :to="`/positions/${item.id}`">查看证据</router-link
+            ><el-button link type="primary" @click="loadTimeline(item.id)">时间线</el-button>
+          </div>
+        </el-card>
+        <el-empty v-if="!items.length && !loadError" description="暂无岗位" />
+      </div>
     </el-card>
     <el-card v-if="timelinePositionId">
-      <template #header><strong>完整统一时间线</strong></template>
+      <template #header><strong>岗位时间线</strong></template>
       <el-timeline>
         <el-timeline-item
           v-for="event in timeline"
@@ -99,8 +143,8 @@ onMounted(load)
         >
           <div class="timeline-event">
             <div class="button-row">
-              <el-tag>{{ event.type }}</el-tag
-              ><el-tag type="info">{{ event.status }}</el-tag>
+              <el-tag>{{ labelFor(event.type) }}</el-tag
+              ><el-tag type="info">{{ labelFor(event.status) }}</el-tag>
             </div>
             <b>{{ event.safe_summary }}</b>
             <p v-if="event.actual_content" class="actual-content">

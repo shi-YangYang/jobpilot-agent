@@ -1,4 +1,6 @@
-import { existsSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+
 import path from "node:path";
 
 import type { ActionCommand } from "./contracts";
@@ -12,6 +14,20 @@ import {
   MessageSyncCursor,
   syncVisibleConversation,
 } from "./message-sync";
+
+export function attachmentMatches(filePath: string, version: string): boolean {
+  try {
+    return (
+      path.isAbsolute(filePath) &&
+      /^sha256:[0-9a-f]{64}$/u.test(version) &&
+      "sha256:" +
+        createHash("sha256").update(readFileSync(filePath)).digest("hex") ===
+        version
+    );
+  } catch {
+    return false;
+  }
+}
 
 export interface ConnectorCommandPort extends MessageEventPort {
   result(
@@ -27,26 +43,88 @@ export interface CommandExecutionOutcome {
 
 type ActionPayload = NonNullable<ActionCommand["payload"]>;
 
+type PageTaskResult<T> = { ran: false } | { ran: true; value: T };
+type PollKind = "command" | "message" | "heartbeat";
+interface PendingPoll {
+  kind: PollKind;
+  run(): Promise<void>;
+  cancel(): void;
+}
+
 export class ConnectorPageScheduler {
   private busy = false;
   private readonly idleWaiters = new Set<() => void>();
+  private readonly polling = new Set<PollKind>();
+  private readonly pending: PendingPoll[] = [];
 
-  async tryRun<T>(task: () => Promise<T>): Promise<
-    | { ran: false }
-    | {
-        ran: true;
-        value: T;
-      }
-  > {
+  async tryRun<T>(task: () => Promise<T>): Promise<PageTaskResult<T>> {
     if (this.busy) return { ran: false };
     this.busy = true;
     try {
       return { ran: true, value: await task() };
     } finally {
-      this.busy = false;
-      for (const resolve of this.idleWaiters) resolve();
-      this.idleWaiters.clear();
+      this.release();
     }
+  }
+
+  // FIFO polling keeps equal-interval timers fair. A kind has at most one
+  // active or pending task; timer ticks cannot accumulate stale work.
+  poll<T>(
+    kind: PollKind,
+    isCurrent: () => boolean,
+    task: () => Promise<T>,
+  ): Promise<PageTaskResult<T>> {
+    if (this.polling.has(kind)) return Promise.resolve({ ran: false });
+    this.polling.add(kind);
+    return new Promise((resolve, reject) => {
+      const pending: PendingPoll = {
+        kind,
+        cancel: () => {
+          resolve({ ran: false });
+        },
+        run: async () => {
+          try {
+            resolve(
+              isCurrent() ? { ran: true, value: await task() } : { ran: false },
+            );
+          } catch (error) {
+            reject(
+              error instanceof Error
+                ? error
+                : new Error("connector_poll_failed", { cause: error }),
+            );
+          }
+        },
+      };
+      if (this.busy) this.pending.push(pending);
+      else this.start(pending);
+    });
+  }
+
+  cancelPending(): void {
+    for (const pending of this.pending.splice(0)) {
+      this.polling.delete(pending.kind);
+      pending.cancel();
+    }
+  }
+
+  private start(pending: PendingPoll): void {
+    this.busy = true;
+    void pending.run().finally(() => {
+      this.polling.delete(pending.kind);
+      this.release();
+    });
+  }
+
+  private release(): void {
+    const next = this.pending.shift();
+    if (next) {
+      this.start(next);
+      return;
+    }
+    this.busy = false;
+    for (const resolve of this.idleWaiters) resolve();
+    this.idleWaiters.clear();
   }
 
   async waitForIdle(): Promise<void> {
@@ -118,8 +196,8 @@ export class ConnectorCommandExecutor {
       const attachment = payload.attachment;
       if (
         !attachment ||
-        !path.isAbsolute(attachment.file_path) ||
-        !existsSync(attachment.file_path)
+        !attachmentMatches(attachment.file_path, attachment.file_version) ||
+        attachment.recipient_reference !== payload.target_external_id
       ) {
         await this.backend.result(
           command.id,
@@ -129,7 +207,12 @@ export class ConnectorCommandExecutor {
         return { shouldPause: false };
       }
       return this.executeConversationAction(command, payload, (target) =>
-        this.connector.sendFile(attachment.file_path, target),
+        attachmentMatches(attachment.file_path, attachment.file_version)
+          ? this.connector.sendFile(attachment.file_path, target)
+          : Promise.resolve({
+              status: "failed" as const,
+              resultCode: "attachment_changed",
+            }),
       );
     }
     await this.backend.result(command.id, "failed", "unsupported_action_kind");

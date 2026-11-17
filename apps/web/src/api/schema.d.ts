@@ -862,6 +862,23 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/positions/{position_id}/archive': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Archive Position */
+    post: operations['archive_position_api_positions__position_id__archive_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/positions/{position_id}/corrections': {
     parameters: {
       query?: never
@@ -890,6 +907,23 @@ export interface paths {
     put?: never
     /** Reevaluate Position */
     post: operations['reevaluate_position_api_positions__position_id__evaluations_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/positions/{position_id}/restore': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Restore Position */
+    post: operations['restore_position_api_positions__position_id__restore_post']
     delete?: never
     options?: never
     head?: never
@@ -1077,21 +1111,28 @@ export interface components {
       /** Summary */
       summary: string | null
     }
+    /** ArchiveRequest */
+    ArchiveRequest: {
+      /** Restore To */
+      restore_to?: ('saved' | 'applied' | 'interviewing' | 'offered' | 'rejected') | null
+    }
     /** AttachmentApprovalRequest */
     AttachmentApprovalRequest: {
       /** File Path */
       file_path: string
       /** File Version */
       file_version: string
-      /** Recipient Reference */
-      recipient_reference: string
     }
     /** AttachmentPayload */
     AttachmentPayload: {
+      /** Conversation Id */
+      conversation_id?: string | null
       /** File Path */
       file_path: string
       /** File Version */
       file_version: string
+      /** Recipient Identity */
+      recipient_identity?: string | null
       /** Recipient Reference */
       recipient_reference: string
     }
@@ -1991,8 +2032,12 @@ export interface components {
     }
     /** PositionDetail */
     PositionDetail: {
+      /** Application Stage */
+      application_stage?: string | null
       /** Application Status */
       application_status: string
+      /** Archived From Status */
+      archived_from_status?: string | null
       /** Company */
       company: string | null
       /** Corrections */
@@ -2017,12 +2062,21 @@ export interface components {
       jobs: components['schemas']['EvaluationJobRead'][]
       /** Last Contact At */
       last_contact_at: string | null
+      /** Latest Score */
+      latest_score?: number | null
       /** Latest Succeeded Job Id */
       latest_succeeded_job_id: string | null
+      /**
+       * List Scope
+       * @default unknown
+       */
+      list_scope: string
       /** Location */
       location: string | null
       /** Next Action */
       next_action: string | null
+      /** Recommendation */
+      recommendation?: string | null
       /** Title */
       title: string | null
       /**
@@ -2044,8 +2098,12 @@ export interface components {
     }
     /** PositionSummary */
     PositionSummary: {
+      /** Application Stage */
+      application_stage?: string | null
       /** Application Status */
       application_status: string
+      /** Archived From Status */
+      archived_from_status?: string | null
       /** Company */
       company: string | null
       /**
@@ -2062,12 +2120,21 @@ export interface components {
       id: string
       /** Interview Stage */
       interview_stage: string | null
+      /** Latest Score */
+      latest_score?: number | null
       /** Latest Succeeded Job Id */
       latest_succeeded_job_id: string | null
+      /**
+       * List Scope
+       * @default unknown
+       */
+      list_scope: string
       /** Location */
       location: string | null
       /** Next Action */
       next_action: string | null
+      /** Recommendation */
+      recommendation?: string | null
       /** Title */
       title: string | null
       /**
@@ -3000,6 +3067,8 @@ export interface operations {
   get_pipeline_api_automation_pipeline_get: {
     parameters: {
       query?: {
+        scope?: ('favorites' | 'applications' | 'archived' | 'unknown') | null
+        stage?: ('applied' | 'interviewing' | 'offered' | 'rejected') | null
         application_status?: string | null
         query?: string | null
       }
@@ -4075,6 +4144,9 @@ export interface operations {
     parameters: {
       query?: {
         application_status?: string | null
+        scope?: ('favorites' | 'applications' | 'archived' | 'unknown') | null
+        stage?: ('applied' | 'interviewing' | 'offered' | 'rejected') | null
+        query?: string | null
         page?: number
         page_size?: number
       }
@@ -4164,6 +4236,37 @@ export interface operations {
       }
     }
   }
+  archive_position_api_positions__position_id__archive_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        position_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PositionSummary']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   create_correction_api_positions__position_id__corrections_post: {
     parameters: {
       query?: never
@@ -4217,6 +4320,41 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['EvaluationAccepted']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  restore_position_api_positions__position_id__restore_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        position_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ArchiveRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PositionSummary']
         }
       }
       /** @description Validation Error */

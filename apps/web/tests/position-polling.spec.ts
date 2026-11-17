@@ -64,122 +64,133 @@ describe('PositionView polling', () => {
     expect(evaluationRequests).toBe(1)
   })
 
-  it('stops polling after a terminal state and displays text evidence status', async () => {
-    let calls = 0
-    server.use(
-      http.get('http://localhost/api/positions/:id', () => {
-        calls += 1
-        const queued = calls === 1
-        return HttpResponse.json({
-          ...base,
-          latest_succeeded_job_id: queued ? null : '00000000-0000-4000-8000-000000000011',
-          jobs: [
-            {
-              id: '00000000-0000-4000-8000-000000000011',
-              position_id: base.id,
-              previous_job_id: null,
-              status: queued ? 'queued' : 'succeeded',
-              progress_stage: queued ? 'queued' : 'completed',
-              queued_at: '2026-08-21T00:00:00Z',
-              started_at: queued ? null : '2026-08-21T00:00:01Z',
-              finished_at: queued ? null : '2026-08-21T00:00:02Z',
-              queue_ms: 5,
-              execution_ms: 20,
-              retry_ms: 0,
-              error_code: null,
-              error_summary: null,
-              prompt_version: 'job-analysis-v0.1',
-              scoring_version: 'match-v0.1',
-              provider: 'fake',
-              model: 'jobpilot-fake-v0.1',
-              input_tokens: 20,
-              output_tokens: 20,
-              provider_requests: 2,
-              estimated_cost_usd: null,
-              result: queued
-                ? null
-                : {
-                    parsed_job: Object.fromEntries(
-                      [
-                        'title',
-                        'company',
-                        'location',
-                        'salary',
-                        'responsibilities',
-                        'required_skills',
-                        'preferred_skills',
-                        'experience_requirement',
-                        'education_requirement',
-                        'risk_signals',
-                      ].map((key) => [
-                        key,
-                        key === 'title'
-                          ? {
-                              value: '后端工程师',
-                              status: 'extracted',
-                              evidence: [
-                                { source_type: 'jd', source_path: 'title', quote: '后端工程师' },
-                              ],
-                            }
-                          : { value: null, status: 'unknown', evidence: [] },
-                      ]),
-                    ),
-                    evidence_items: [
-                      {
-                        requirement: 'Docker',
-                        dimension: 'core_skills',
-                        requirement_type: 'required',
-                        importance: 2,
-                        status: 'unknown',
-                        jd_evidence: {
-                          source_type: 'jd',
-                          source_path: 'skills',
-                          quote: 'Docker',
+  it.each([{ reasons: ['现有 Python 项目经验匹配主要职责'] }, { reasons: [] as string[] }])(
+    'stops polling with real reasons or an explicit absence: $reasons',
+    async ({ reasons }) => {
+      let calls = 0
+      server.use(
+        http.get('http://localhost/api/positions/:id', () => {
+          calls += 1
+          const queued = calls === 1
+          return HttpResponse.json({
+            ...base,
+            next_action: '准备合成项目的系统设计说明',
+            latest_succeeded_job_id: queued ? null : '00000000-0000-4000-8000-000000000011',
+            jobs: [
+              {
+                id: '00000000-0000-4000-8000-000000000011',
+                position_id: base.id,
+                previous_job_id: null,
+                status: queued ? 'queued' : 'succeeded',
+                progress_stage: queued ? 'queued' : 'completed',
+                queued_at: '2026-08-21T00:00:00Z',
+                started_at: queued ? null : '2026-08-21T00:00:01Z',
+                finished_at: queued ? null : '2026-08-21T00:00:02Z',
+                queue_ms: 5,
+                execution_ms: 20,
+                retry_ms: 0,
+                error_code: null,
+                error_summary: null,
+                prompt_version: 'job-analysis-v0.1',
+                scoring_version: 'match-v0.1',
+                provider: 'fake',
+                model: 'jobpilot-fake-v0.1',
+                input_tokens: 20,
+                output_tokens: 20,
+                provider_requests: 2,
+                estimated_cost_usd: null,
+                result: queued
+                  ? null
+                  : {
+                      parsed_job: Object.fromEntries(
+                        [
+                          'title',
+                          'company',
+                          'location',
+                          'salary',
+                          'responsibilities',
+                          'required_skills',
+                          'preferred_skills',
+                          'experience_requirement',
+                          'education_requirement',
+                          'risk_signals',
+                        ].map((key) => [
+                          key,
+                          key === 'title'
+                            ? {
+                                value: '后端工程师',
+                                status: 'extracted',
+                                evidence: [
+                                  { source_type: 'jd', source_path: 'title', quote: '后端工程师' },
+                                ],
+                              }
+                            : { value: null, status: 'unknown', evidence: [] },
+                        ]),
+                      ),
+                      evidence_items: [
+                        {
+                          requirement: 'Docker',
+                          dimension: 'core_skills',
+                          requirement_type: 'required',
+                          importance: 2,
+                          status: 'unknown',
+                          jd_evidence: {
+                            source_type: 'jd',
+                            source_path: 'skills',
+                            quote: 'Docker',
+                          },
+                          profile_evidence: null,
+                          ambiguous: false,
+                          hard_preference: false,
                         },
-                        profile_evidence: null,
-                        ambiguous: false,
-                        hard_preference: false,
-                      },
-                    ],
-                    dimension_scores: [],
-                    total_score: 50,
-                    evidence_coverage: 0,
-                    confidence: 0,
-                    recommendation: 'caution',
-                    reasons: [],
-                    hard_conflicts: [],
-                    gaps: [],
-                    requested_information: ['Docker'],
-                    interview_prep: [],
-                    generated_at: '2026-08-21T00:00:02Z',
-                    scoring_version: 'match-v0.1',
-                  },
-            },
-          ],
-        })
-      }),
-    )
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const router = createRouter({
-      history: createMemoryHistory(),
-      routes: [{ path: '/', component: { template: '<div />' } }],
-    })
-    await router.push('/')
-    await router.isReady()
-    const wrapper = mount(PositionView, {
-      props: { id: base.id },
-      global: {
-        plugins: [[VueQueryPlugin, { queryClient }], router],
-        stubs: { RouterLink: true },
-      },
-    })
-    await new Promise((resolve) => setTimeout(resolve, 1_000))
-    await flushPromises()
-    expect(wrapper.text()).toContain('信息未知')
-    const terminalCalls = calls
-    await new Promise((resolve) => setTimeout(resolve, 1_000))
-    expect(calls).toBe(terminalCalls)
-  })
+                      ],
+                      dimension_scores: [],
+                      total_score: 50,
+                      evidence_coverage: 0,
+                      confidence: 0,
+                      recommendation: 'caution',
+                      reasons,
+                      hard_conflicts: [],
+                      gaps: [],
+                      requested_information: ['Docker'],
+                      interview_prep: [],
+                      generated_at: '2026-08-21T00:00:02Z',
+                      scoring_version: 'match-v0.1',
+                    },
+              },
+            ],
+          })
+        }),
+      )
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      const router = createRouter({
+        history: createMemoryHistory(),
+        routes: [{ path: '/', component: { template: '<div />' } }],
+      })
+      await router.push('/')
+      await router.isReady()
+      const wrapper = mount(PositionView, {
+        props: { id: base.id },
+        global: {
+          plugins: [[VueQueryPlugin, { queryClient }], router],
+          stubs: { RouterLink: true },
+        },
+      })
+      await new Promise((resolve) => setTimeout(resolve, 1_000))
+      await flushPromises()
+      expect(wrapper.text()).toContain('信息未知')
+      expect(wrapper.get('[aria-label="投递建议"]').text()).toContain(
+        reasons.length ? reasons[0] : '这次评估没有提供主要理由',
+      )
+      expect(wrapper.get('[aria-label="当前进展与下一步"]').text()).toContain(
+        '准备合成项目的系统设计说明',
+      )
+      expect(wrapper.get('[aria-label="投递建议"]').text()).not.toContain('置信度')
+      const terminalCalls = calls
+      await new Promise((resolve) => setTimeout(resolve, 1_000))
+      expect(calls).toBe(terminalCalls)
+    },
+  )
 
   it('shows stored UTC times in Shanghai and omits unchanged times from a partial update', async () => {
     let patched: Record<string, unknown> | undefined

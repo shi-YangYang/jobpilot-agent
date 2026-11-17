@@ -13,6 +13,10 @@ related_specs:
 
 # DEC-017：使用 Electron 统一桌面入口并管理 Docker 业务核心
 
+> 适用更新（2026-11-17）：[DEC-019](DEC-019-standalone-sqlite-desktop.md) 和 [Spec 006](../../specs/spec-006-standalone-desktop/spec.md) 取代本文的正式 Docker/PostgreSQL 运行边界，改用内置 Python/FastAPI + SQLite；本轮交付 Mac arm64，Windows 独立版后续完成。Electron、认证、BOSS 隔离及安全退出约束保留，以下内容记录原方案。
+
+> 适用更新（2026-11-16）：用户已批准 [Spec 005](../../specs/spec-005-product-simplification/spec.md)。其五项统一导航、后台启动检查和按需提示取代本文及 Spec 003 中的常驻桌面状态/首次分步引导设计；Electron、Docker、认证、BOSS 隔离及安全退出决定继续有效。新交互的实施与验收状态以 Spec 005 为准。
+
 ## 背景
 
 Spec 002 采用 Vue Web、Docker 业务核心和 Electron Companion 的混合形态，验证了 BOSS 专用浏览器、受控自动化、托盘和系统通知，但普通用户必须在 Web、Companion 控制页和 BOSS 窗口之间切换。控制页还保留了适配期的只读检查、结构诊断和手动同步入口，导致产品流程与维护流程混在一起。

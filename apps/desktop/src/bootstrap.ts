@@ -1,4 +1,4 @@
-import type { DesktopState } from "./desktop-state";
+type DesktopState = import("./desktop-state").DesktopState;
 
 function requireElement<T extends Element>(
   selector: string,
@@ -19,23 +19,12 @@ const diagnostics = requireElement("#diagnostics", HTMLButtonElement);
 const quit = requireElement("#quit", HTMLButtonElement);
 const developer = requireElement("#developer", HTMLElement);
 
-const phaseLabels: Record<DesktopState["phase"], string> = {
-  initializing: "初始化",
-  checking_docker: "检查 Docker",
-  starting_core: "启动业务核心",
-  waiting_backend: "等待后端",
-  waiting_frontend: "等待界面",
-  authenticating: "连接桌面服务",
-  ready: "已就绪",
-  recoverable_error: "需要处理",
-  quiescing: "正在安全收口",
-  stopping_core: "正在停止",
-  exited: "已退出",
-};
-
 function render(state: DesktopState): void {
-  message.textContent = state.safeMessage ?? "JobPilot 已准备就绪。";
-  phase.textContent = phaseLabels[state.phase];
+  message.textContent =
+    state.phase === "recoverable_error"
+      ? state.safeMessage
+      : "正在打开 JobPilot…";
+  phase.textContent = "";
   retry.hidden = !state.availableActions.includes("retry");
   importConfig.hidden = !state.availableActions.includes(
     "import_legacy_config",

@@ -24,6 +24,7 @@
 | [DEC-016](DEC-016-boss-same-origin-readonly-api.md) | Accepted | 允许 BOSS 同源只读数据接口 |
 | [DEC-017](DEC-017-unified-electron-desktop-shell.md) | Accepted | 使用 Electron 统一桌面入口并管理 Docker 业务核心 |
 | [DEC-018](DEC-018-applications-directory-layout.md) | Accepted | 按应用职责统一源码目录 |
+| [DEC-019](DEC-019-standalone-sqlite-desktop.md) | Accepted | 桌面内置 Python/FastAPI 并使用 SQLite，Mac 优先交付 |
 
 ## 何时创建
 

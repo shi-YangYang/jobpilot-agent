@@ -39,11 +39,29 @@ export class DesktopWindowStatePresenter {
     private readonly frontendOrigin: string,
     private readonly legacyAcceptanceMode: boolean,
     private readonly onNavigationFailure: () => void,
+    private readonly recoveryUrl?: string,
   ) {}
 
   present(state: DesktopState): void {
     if (this.window.isDestroyed()) return;
     this.window.sendState(state);
+    if (
+      state.phase === "recoverable_error" &&
+      this.recoveryUrl &&
+      isTrustedFrontendDocumentUrl(
+        this.window.currentUrl(),
+        this.frontendOrigin,
+      ) &&
+      !this.frontendNavigation
+    ) {
+      this.frontendNavigation = this.window
+        .loadFrontend(this.recoveryUrl)
+        .catch(() => undefined)
+        .finally(() => {
+          this.frontendNavigation = null;
+        });
+      return;
+    }
     if (
       state.phase !== "ready" ||
       this.legacyAcceptanceMode ||
