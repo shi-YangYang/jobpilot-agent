@@ -3,7 +3,8 @@ from __future__ import annotations
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false, reportUnknownVariableType=false
 import json
 import re
-from typing import Any, TypedDict
+from collections.abc import Awaitable, Callable
+from typing import Any, NotRequired, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
@@ -34,6 +35,7 @@ ANALYSIS_SYSTEM_PROMPT = (
 
 
 class WorkflowState(TypedDict):
+    evaluation_job_id: NotRequired[str]
     jd_text: str
     profile: dict[str, Any]
     corrections: list[dict[str, Any]]
@@ -116,7 +118,12 @@ def _failure_with_prior_usage(error: ProviderFailure, prior_usage: Usage) -> Pro
     )
 
 
-def build_workflow(provider: LLMProvider, settings: Settings, checkpointer: Any) -> Any:
+def build_workflow(
+    provider: LLMProvider,
+    settings: Settings,
+    checkpointer: Any,
+    before_model: Callable[[WorkflowState], Awaitable[None]] | None = None,
+) -> Any:
     async def analyze(state: WorkflowState) -> dict[str, Any]:
         usage = Usage()
         max_input_tokens = state.get("max_input_tokens", settings.llm_max_input_tokens)
@@ -141,6 +148,8 @@ def build_workflow(provider: LLMProvider, settings: Settings, checkpointer: Any)
             if validation_feedback is not None:
                 payload["evidence_validation_feedback"] = validation_feedback
             try:
+                if before_model is not None:
+                    await before_model(state)
                 result = await provider.generate(
                     schema=JobAnalysisOutput,
                     system_prompt=ANALYSIS_SYSTEM_PROMPT,
@@ -220,6 +229,8 @@ def build_workflow(provider: LLMProvider, settings: Settings, checkpointer: Any)
                 ),
             )
         try:
+            if before_model is not None:
+                await before_model(state)
             result = await provider.generate(
                 schema=InterviewPreparationOutput,
                 system_prompt=(

@@ -311,7 +311,7 @@ async def settings_read(
     )
 
 
-async def _lock_automation_settings(session: AsyncSession) -> AutomationSettings | None:
+async def lock_automation_settings(session: AsyncSession) -> AutomationSettings | None:
     return await session.scalar(
         select(AutomationSettings)
         .where(AutomationSettings.singleton_key == "local")
@@ -330,7 +330,7 @@ async def _has_pending_unknown_result(session: AsyncSession) -> bool:
     )
 
 
-async def _require_unknown_results_reviewed(session: AsyncSession) -> None:
+async def require_unknown_results_reviewed(session: AsyncSession) -> None:
     if await _has_pending_unknown_result(session):
         raise AppError(
             409, "unknown_result_pending", "请先到消息中核对结果未知的动作，再开始新运行。"
@@ -417,7 +417,7 @@ async def _settle_emergency_stop(session: AsyncSession, settings: Settings) -> N
 async def update_settings(
     session: AsyncSession, settings: Settings, payload: AutomationSettingsWrite
 ) -> AutomationSettingsRead:
-    row = await _lock_automation_settings(session)
+    row = await lock_automation_settings(session)
     if row is None:
         row = await get_or_create_settings(session)
     values = payload.model_dump(exclude={"risk_acknowledged"})
@@ -450,7 +450,7 @@ async def set_connector_enabled(
     if row.emergency_stopped:
         await _settle_emergency_stop(session, settings)
     if enabled:
-        await _require_unknown_results_reviewed(session)
+        await require_unknown_results_reviewed(session)
         configured, _missing = await readiness(session, settings, row)
         if not configured:
             raise AppError(
@@ -648,7 +648,7 @@ async def create_run(
     )
     if row is None or not row.enabled or row.emergency_stopped:
         raise AppError(409, "automation_disabled", "自动化未启用或已经停止。")
-    await _require_unknown_results_reviewed(session)
+    await require_unknown_results_reviewed(session)
     if not within_window(row):
         raise AppError(409, "outside_allowed_window", "当前不在用户允许的自动化时段内。")
     configured, _ = await readiness(session, settings, row)
@@ -1095,7 +1095,13 @@ async def ensure_due_scheduled_runs(
     if await _has_pending_unknown_result(session):
         return []
     _, _, bucket = local_day_bounds(automation.timezone)
-    tasks = (await session.scalars(select(SearchTask).where(SearchTask.enabled.is_(True)))).all()
+    tasks = (
+        await session.scalars(
+            select(SearchTask).where(
+                SearchTask.enabled.is_(True), SearchTask.agent_goal_id.is_(None)
+            )
+        )
+    ).all()
     created: list[AutomationRunRead] = []
     for task in tasks:
         existing = await session.scalar(
@@ -1259,6 +1265,7 @@ async def queue_eligible_outreach(session: AsyncSession, settings: Settings) -> 
             .join(EvaluationResult, EvaluationResult.job_id == EvaluationJob.id)
             .join(PlatformPosition, PlatformPosition.position_id == Position.id)
             .where(
+                EvaluationJob.agent_goal_id.is_(None),
                 EvaluationResult.recommendation == "recommend",
                 EvaluationResult.total_score >= automation.minimum_score,
                 EvaluationResult.evidence_coverage >= automation.minimum_coverage,
@@ -1276,6 +1283,14 @@ async def queue_eligible_outreach(session: AsyncSession, settings: Settings) -> 
     for position, job, result, platform in rows:
         if queued >= remaining:
             break
+        if await session.scalar(
+            select(SearchTask.id).where(
+                SearchTask.id.in_([UUID(t) for t in platform.source_task_ids]),
+                SearchTask.agent_goal_id.is_not(None),
+            )
+        ):
+            skipped += 1
+            continue
         if job.automation_run_id is not None:
             if job.automation_run_id not in run_readiness:
                 run_readiness[job.automation_run_id] = await _run_ready_for_outreach(
@@ -1880,6 +1895,7 @@ async def claim_action(
     *,
     action_id: UUID | None = None,
     required_trigger_source: str | None = None,
+    goal_search_only: bool = False,
 ) -> ActionRead | None:
     crypto = EncryptionService.from_settings(settings)
     row = await session.scalar(
@@ -1889,13 +1905,16 @@ async def claim_action(
     )
     if row is None or row.emergency_stopped:
         return None
-    if action_id is None and (not row.enabled or not within_window(row)):
+    from app.agent.service import goal_window_allowed
+
+    allowed_window = goal_window_allowed(row) if goal_search_only else within_window(row)
+    if action_id is None and ((not row.enabled and not goal_search_only) or not allowed_window):
         return None
     if action_id is None:
         connector = await session.scalar(
             select(ConnectorStatus).where(ConnectorStatus.connector == "boss")
         )
-        if connector is None or connector.state != "ready":
+        if not goal_search_only and (connector is None or connector.state != "ready"):
             return None
         action_query = (
             select(AutomationAction)
@@ -1910,6 +1929,10 @@ async def claim_action(
             AutomationAction.id == action_id,
             AutomationAction.status == "planned",
         )
+    if goal_search_only:
+        action_query = action_query.join(
+            AutomationRun, AutomationAction.run_id == AutomationRun.id
+        ).where(AutomationRun.agent_goal_id.is_not(None), AutomationAction.kind == "open_search")
     action = await session.scalar(action_query.with_for_update(skip_locked=True).limit(1))
     if action is None:
         return None
@@ -1952,6 +1975,13 @@ async def claim_action(
             action.finished_at = now_utc()
             await session.commit()
             return None
+        if run.agent_goal_id is not None:
+            from app.agent.service import goal_run_allowed
+
+            if not await goal_run_allowed(session, run) or action.kind != "open_search":
+                action.status = "cancelled"
+                await session.commit()
+                return None
         if run_duration_exhausted(run):
             await stop_run_for_budget(session, run, "run_duration_seconds")
             await session.commit()
@@ -2025,7 +2055,7 @@ async def complete_action(
 ) -> ActionRead:
     crypto = EncryptionService.from_settings(settings)
     # Match claim/stop ordering: settings -> action -> run.
-    await _lock_automation_settings(session)
+    await lock_automation_settings(session)
     action = await session.scalar(
         select(AutomationAction).where(AutomationAction.id == action_id).with_for_update()
     )
@@ -2091,7 +2121,7 @@ async def complete_action(
 
 async def recover_expired_actions(session: AsyncSession, settings: Settings) -> int:
     crypto = EncryptionService.from_settings(settings)
-    automation = await _lock_automation_settings(session)
+    automation = await lock_automation_settings(session)
     if automation is not None and automation.emergency_stopped:
         automation.enabled = False
         await _settle_emergency_stop(session, settings)
@@ -2638,13 +2668,21 @@ async def discover_job(
         .where(AutomationSettings.singleton_key == "local")
         .with_for_update()
     )
+    goal_run = await session.get(AutomationRun, run_id) if run_id else None
+    from app.agent.service import goal_run_allowed, goal_window_allowed
+
+    goal_allowed = bool(goal_run and await goal_run_allowed(session, goal_run))
     if (
         automation is None
-        or not automation.enabled
+        or (not automation.enabled and not goal_allowed)
         or automation.emergency_stopped
-        or not within_window(automation)
+        or not (goal_window_allowed(automation) if goal_allowed else within_window(automation))
     ):
         raise AppError(409, "outside_allowed_window", "当前不允许发现并评估新岗位。")
+    if goal_run and goal_run.agent_goal_id is not None and not goal_allowed:
+        raise AppError(409, "goal_stopped", "目标已暂停或计划已变化。")
+    if goal_run and goal_run.search_task_id != search_task_id:
+        raise AppError(422, "task_mismatch", "搜索任务与批次不匹配。")
     run: AutomationRun | None = None
     if run_id is not None:
         run = await session.scalar(
@@ -2770,6 +2808,10 @@ async def discover_job(
         )
         session.add(mapping)
         await session.flush()
+    if goal_allowed:
+        await increment_run_count(session, run_id, "discovered")
+        await session.commit()
+        return {"status": "created", "position_id": str(position.id)}
     budget_usage = await daily_evaluation_budget_usage(session, automation)
     budget_reason = daily_evaluation_budget_reason(budget_usage, automation)
     if budget_reason is not None:

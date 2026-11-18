@@ -4,6 +4,8 @@
 
 ## 当前状态
 
+- 2026-11-18，[Spec 009](../specs/spec-009-agent-chat/spec.md) 独立聊天已交付：加号功能与自然语言共用原LangGraph Agent，业务库存储加密会话消息，沿用原Provider、授权和预算；本机App/DMG已更新，真实模型与真实平台未新增验证；
+
 - 2026-11-17，[Spec 006](../specs/spec-006-standalone-desktop/spec.md) Mac arm64 独立桌面验收 PASS，正式本机迁移与启动完成；[DEC-019](../.ai/decisions/DEC-019-standalone-sqlite-desktop.md) 更新下文运行、持久化及测试边界。Windows 独立版后续完成，旧版本证据不覆盖新版；
 
 - 前后端、PostgreSQL、容器、CI 与测试工程已经初始化；Spec 001 第 5 轮独立验收已签发 `PASS`，当前状态为 `Implemented`；
@@ -32,7 +34,7 @@ flowchart LR
     C -->|同源网页与 API| API[内置 FastAPI 模块化单体]
     API --> APP[(SQLite 业务表)]
     API --> Q[单进程异步任务队列]
-    Q --> LG[单一 LangGraph Workflow]
+    Q --> LG[LangGraph 主 Agent 与岗位评估工具]
     LG --> CP[(SQLite Checkpointer)]
     LG --> PA[项目 LLMProvider Protocol]
     PA --> LLM[OpenAI-compatible Provider]
@@ -117,11 +119,13 @@ flowchart LR
 
 ## LangGraph 与模型
 
-- MVP 使用单一 LangGraph Workflow；岗位解析、匹配、建议和保存是工作流节点，不拆成产品内 Multi-Agent；
+2026-11-17，Spec 007 独立验收通过并更新本机 App/DMG；真实 DeepSeek 调用由用户配置密钥后使用，验收只调用本机兼容服务。
+
+- [Spec 007](../specs/spec-007-goal-driven-agent/spec.md) 使用单一 LangGraph 主 Agent，由模型根据目标、工具观察和反馈选择受控动作；原岗位解析、匹配、建议和保存工作流作为评估工具，不拆成产品内 Multi-Agent。计划与授权、预算、目标版本、幂等和暂停由业务层检查；
 - 独立桌面使用持久 `AsyncSqliteSaver` 保存工作流恢复状态，旧 PostgreSQL 路径保留 `AsyncPostgresSaver`；应用业务表保存任务、输入证据和最终结果，不能使用 MemorySaver 替代持久化；
 - Checkpointer 数据不是用户可见业务事实，只有经过 Pydantic 校验的结果才能写入业务表；
 - 领域层只依赖项目自有的精简 `LLMProvider` Protocol，不依赖厂商 SDK、LangChain 或 LangGraph 消息类型；
-- 首个适配器使用 OpenAI-compatible API。桌面从私有 `runtime/standalone.json` 载入 `LLM_*` 配置；开发容器使用 `.env`，不能将真实密钥打入安装包；
+- 首个适配器使用 OpenAI-compatible API。独立桌面在“设置 → 模型”配置兼容服务，按需读取服务返回的模型ID，也可手动输入；原子写入权限为0600的私有 `runtime/standalone.json`，重启后载入。密钥不回显，更换服务地址不复用旧密钥，测试连接不发送求职资料。开发容器继续使用 `.env`，不能将真实密钥打入安装包；
 - Provider 声明结构化输出能力：支持时使用原生 JSON Schema，不支持时使用严格 JSON 提示；两种路径都必须通过同一 Pydantic Schema；
 - Schema 修复最多重试两次；网络错误、`429` 和可恢复 `5xx` 最多总尝试三次，使用带抖动的指数退避并尊重 `Retry-After`；
 - 鉴权失败、请求参数错误、内容拒绝不得作为网络错误自动重试。

@@ -41,7 +41,13 @@ related_specs:
 - 未通过 Schema 校验的输出不能进入业务表或显示为正式结果；
 - 默认记录 Provider、模型、模板版本、耗时、Token、请求标识、错误分类、校验结果和来源证据；
 - 默认不保存完整 Prompt 或原始响应，日志必须对敏感内容脱敏；
-- 密钥仅存在于真实 `.env` 或进程环境，前端只能查询是否已配置。
+- MVP 密钥仅存在于真实 `.env` 或进程环境，前端只能查询是否已配置；独立桌面的后续配置方式见下文。
+
+## 独立桌面与目标 Agent 的演进
+
+2026-11-17 用户批准 [Spec 006](../../specs/spec-006-standalone-desktop/spec.md) 与 [Spec 007](../../specs/spec-007-goal-driven-agent/spec.md)：独立桌面改用持久 SQLite Checkpointer；一个 LangGraph 主 Agent 根据目标、观察和反馈选择受控工具，原评估工作流作为领域工具保留。业务层持续校验授权、预算、版本与停止状态，不引入 Deep Agents 或产品内 Multi-Agent。
+
+用户明确要求在桌面设置中配置 DeepSeek V4.1 Flash。模型配置原子写入本机私有 runtime JSON（0600），重启生效；密钥不回显，留空保留，清除须显式操作。Provider 与结构化输出边界继续有效，开发容器保留 `.env`。本次通过本机兼容服务验证配置链路，DeepSeek 在线调用待用户自行配置密钥。
 
 ## 证据与批准
 

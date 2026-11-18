@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { labelFor } from '../presentation'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
+const router = useRouter()
 
 import {
   automationApi,
@@ -15,7 +16,6 @@ import { useDesktop } from '../desktop'
 import { runDescription, withinAssistantWindow } from '../assistant-status'
 
 const loading = ref(true)
-const activeSection = ref('policy')
 const startRequested = ref(false)
 const originalTasks = ref<Record<string, string>>({})
 const isTaskDirty = (task: SearchTask) => originalTasks.value[task.id] !== JSON.stringify(task)
@@ -91,7 +91,6 @@ const tasks = ref<SearchTask[]>([])
 const templates = ref<MessageTemplate[]>([])
 const connectorStatus = ref<Record<string, unknown>>({})
 const desktop = useDesktop()
-const autostart = ref(false)
 
 const form = reactive({
   risk_acknowledged: false,
@@ -121,13 +120,6 @@ const taskDraft = reactive({
   education: '',
   excluded_companies: '',
 })
-const templateDraft = reactive({
-  name: '',
-  body: '',
-  tone: '专业简洁',
-  forbidden_terms: '',
-})
-
 const missing = computed(() => {
   const values: string[] = []
   if (!form.risk_acknowledged) values.push('风险确认')
@@ -334,29 +326,6 @@ async function removeTask(task: SearchTask) {
   ElMessage.success('搜索任务已删除')
 }
 
-async function addTemplate() {
-  try {
-    const created = await automationApi.createTemplate({
-      kind: 'outreach',
-      name: templateDraft.name,
-      body: templateDraft.body,
-      tone: templateDraft.tone,
-      forbidden_terms: templateDraft.forbidden_terms
-        .split(',')
-        .map((item) => item.trim())
-        .filter(Boolean),
-      approved: true,
-      enabled: true,
-    })
-    templates.value.push(created)
-    templateDraft.name = ''
-    templateDraft.body = ''
-    ElMessage.success('消息模板已批准')
-  } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '创建失败。')
-  }
-}
-
 async function startAssistant(selectedTask?: SearchTask) {
   if (startBlocked.value) return
   startRequested.value = true
@@ -416,7 +385,7 @@ async function startAssistant(selectedTask?: SearchTask) {
   }
 }
 function fixMissing(value: string) {
-  activeSection.value = value.includes('模板') ? 'templates' : 'policy'
+  if (value.includes('模板')) void router.push('/settings/templates')
   document
     .getElementById(value.includes('条件') ? 'search-tasks' : 'assistant-policy')
     ?.scrollIntoView({ behavior: 'smooth' })
@@ -439,20 +408,10 @@ async function emergencyStop() {
   }
 }
 
-async function loadAutostart() {
-  autostart.value = (await desktop.getAutostart()) ?? false
-}
-
-async function setAutostart(value: string | number | boolean) {
-  autostart.value = Boolean(value)
-  await desktop.setAutostart(autostart.value)
-}
-
 onMounted(() => {
   void load().then(() => {
     if (!disposed) pollTimer = setTimeout(() => void pollStatus(), 3000)
   })
-  if (desktop.available) void loadAutostart()
 })
 onUnmounted(() => {
   disposed = true
@@ -464,7 +423,7 @@ onUnmounted(() => {
   <section v-loading="loading" class="page-stack">
     <header class="page-heading">
       <div>
-        <h1>设置</h1>
+        <h1>求职助手</h1>
       </div>
       <div class="button-row">
         <el-button
@@ -547,235 +506,172 @@ onUnmounted(() => {
         {{ settings?.enabled ? '已允许按保存的规则运行' : '尚未授权' }}
       </details>
     </div>
-    <el-tabs v-model="activeSection" class="settings-tabs">
-      <el-tab-pane label="求职助手" name="policy">
-        <el-card id="search-tasks">
-          <template #header
-            ><div class="toolbar">
-              <strong>找岗条件</strong
-              ><el-button
-                v-if="tasks.length && !showNewTask"
-                :disabled="busy"
-                @click="showNewTask = true"
-                >添加条件</el-button
-              >
-            </div></template
-          >
-          <el-form
-            v-if="!tasks.length || showNewTask"
+
+    <el-card id="search-tasks">
+      <template #header
+        ><div class="toolbar">
+          <strong>找岗条件</strong
+          ><el-button
+            v-if="tasks.length && !showNewTask"
             :disabled="busy"
-            label-position="top"
-            class="settings-grid"
+            @click="showNewTask = true"
+            >添加条件</el-button
           >
-            <el-form-item label="关键词"
-              ><el-input v-model="taskDraft.keywords" placeholder="后端, Python"
-            /></el-form-item>
-            <el-form-item label="城市"
-              ><el-input v-model="taskDraft.city" placeholder="上海"
-            /></el-form-item>
-            <el-collapse class="wide"
-              ><el-collapse-item title="可选筛选" name="filters"
-                ><div class="settings-grid">
-                  <el-form-item label="最低月薪（元）"
-                    ><el-input-number v-model="taskDraft.salary_min" :min="0" :step="1000"
-                  /></el-form-item>
-                  <el-form-item label="最高月薪（元）"
-                    ><el-input-number v-model="taskDraft.salary_max" :min="0" :step="1000"
-                  /></el-form-item>
-                  <el-form-item label="经验要求"
-                    ><el-input v-model="taskDraft.experience" placeholder="例如：3-5年"
-                  /></el-form-item>
-                  <el-form-item label="学历要求"
-                    ><el-input v-model="taskDraft.education" placeholder="例如：本科"
-                  /></el-form-item>
-                  <el-form-item label="排除公司"
-                    ><el-input v-model="taskDraft.excluded_companies" placeholder="公司 A, 公司 B"
-                  /></el-form-item></div></el-collapse-item
-            ></el-collapse>
-            <div class="wide">
-              <el-button :disabled="!taskDraft.keywords || busy" @click="addTask"
-                >保存找岗条件</el-button
-              >
-            </div>
-          </el-form>
-          <el-form v-for="task in tasks" :key="task.id" :disabled="busy" class="task-editor">
-            <strong>{{ task.name }}</strong>
-            <p>{{ task.keywords.join('、') }} · {{ task.city || '不限城市' }}</p>
-            <el-collapse
-              ><el-collapse-item title="编辑条件" name="edit">
-                <el-input v-model="task.name" aria-label="任务名称" />
-                <el-input
-                  :model-value="task.keywords.join(', ')"
-                  aria-label="任务关键词"
-                  @update:model-value="task.keywords = splitList(String($event))"
-                />
-                <el-input v-model="task.city" aria-label="任务城市" placeholder="不限城市" />
-                <el-input-number
-                  v-model="task.salary_min"
-                  aria-label="最低月薪"
-                  :min="0"
-                  :step="1000"
-                />
-                <el-input-number
-                  v-model="task.salary_max"
-                  aria-label="最高月薪"
-                  :min="0"
-                  :step="1000"
-                />
-                <el-input v-model="task.experience" aria-label="经验要求" placeholder="不限经验" />
-                <el-input v-model="task.education" aria-label="学历要求" placeholder="不限学历" />
-                <el-input
-                  :model-value="task.excluded_companies.join(', ')"
-                  aria-label="排除公司"
-                  @update:model-value="task.excluded_companies = splitList(String($event))"
-                />
-                <el-button :disabled="!isTaskDirty(task)" size="small" @click="saveTask(task)"
-                  >保存编辑</el-button
-                ></el-collapse-item
-              ></el-collapse
-            >
-            <div class="button-row">
-              <el-button
-                size="small"
-                :disabled="!task.enabled || startBlocked"
-                @click="startAssistant(task)"
-                >仅运行此条件</el-button
-              >
-
-              <el-button size="small" type="danger" text @click="removeTask(task)"
-                >删除任务</el-button
-              >
-              <el-switch
-                aria-label="参与找岗"
-                active-text="参与找岗"
-                :model-value="task.enabled"
-                @change="toggleTask(task)"
-              />
-            </div>
-          </el-form>
-        </el-card>
-        <el-card id="assistant-policy">
-          <template #header><strong>运行安排</strong></template>
-          <el-form :disabled="busy" label-position="top" class="settings-grid">
-            <el-form-item
-              v-if="startRequested && !settings?.risk_acknowledged"
-              class="wide"
-              label="首次授权确认"
-            >
-              <el-checkbox v-model="form.risk_acknowledged">
-                我理解非官方自动化可能触发账号限制或风控；薪资、面试、Offer、拒绝及个人资料需逐次确认
-              </el-checkbox>
-            </el-form-item>
-            <h3 class="settings-section-heading">运行时段</h3>
-
-            <el-form-item label="运行开始"
-              ><el-time-select v-model="form.window_start" start="00:00" step="00:30" end="23:30"
-            /></el-form-item>
-            <el-form-item label="运行结束"
-              ><el-time-select v-model="form.window_end" start="00:00" step="00:30" end="23:30"
-            /></el-form-item>
-            <el-form-item label="每日联系上限"
-              ><el-input-number v-model="form.daily_contact_limit" :min="1" :max="20"
-            /></el-form-item>
-            <el-collapse class="wide settings-limits"
-              ><el-collapse-item title="高级设置" name="limits"
-                ><div class="settings-grid">
-                  <el-form-item label="本地时区"><el-input v-model="form.timezone" /></el-form-item>
-                  <h3 class="settings-section-heading">匹配要求</h3>
-                  <el-form-item label="最低匹配分"
-                    ><el-input-number v-model="form.minimum_score" :min="75" :max="100"
-                  /></el-form-item>
-                  <el-form-item label="最低证据覆盖率"
-                    ><el-input-number
-                      v-model="form.minimum_coverage"
-                      :min="0.6"
-                      :max="1"
-                      :step="0.01"
-                  /></el-form-item>
-                  <h3 class="settings-section-heading">每日额度</h3>
-                  <el-form-item label="每日评估上限"
-                    ><el-input-number v-model="form.daily_evaluation_limit" :min="1" :max="50"
-                  /></el-form-item>
-                  <el-form-item label="每日模型请求上限"
-                    ><el-input-number v-model="form.daily_provider_request_limit" :min="1"
-                  /></el-form-item>
-                  <el-form-item label="每日模型用量上限（Token）"
-                    ><el-input-number v-model="form.daily_token_limit" :min="1" :step="1000"
-                  /></el-form-item>
-                  <el-form-item label="每日费用上限（美元）"
-                    ><el-input-number v-model="form.daily_cost_limit_usd" :min="0" :step="0.1"
-                  /></el-form-item>
-                  <el-form-item label="单批页面上限"
-                    ><el-input-number v-model="form.run_page_limit" :min="1"
-                  /></el-form-item>
-                  <el-form-item label="单批岗位上限"
-                    ><el-input-number v-model="form.run_job_limit" :min="1"
-                  /></el-form-item>
-                  <el-form-item label="单批动作上限"
-                    ><el-input-number v-model="form.run_action_limit" :min="1"
-                  /></el-form-item>
-                  <el-form-item label="单批时长上限（秒）"
-                    ><el-input-number v-model="form.run_duration_seconds" :min="60" :step="60"
-                  /></el-form-item></div></el-collapse-item
-            ></el-collapse>
-          </el-form>
-          <el-button :disabled="busy" @click="saveSettings">仅保存设置</el-button>
-        </el-card>
-      </el-tab-pane>
-      <el-tab-pane label="消息模板" name="templates">
-        <el-card>
-          <template #header><strong>首条消息模板</strong></template>
-          <el-form :disabled="busy" label-position="top" class="settings-grid">
-            <el-form-item label="模板名"
-              ><el-input v-model="templateDraft.name" placeholder="专业简洁版"
-            /></el-form-item>
-            <el-form-item label="模板正文" class="wide"
-              ><el-input
-                v-model="templateDraft.body"
-                type="textarea"
-                :rows="4"
-                placeholder="你好，我关注到贵司的……"
-            /></el-form-item>
-            <el-form-item label="禁用表达"
-              ><el-input v-model="templateDraft.forbidden_terms" placeholder="保证入职, 随时到岗"
-            /></el-form-item>
-            <div class="wide">
-              <el-button
-                type="primary"
-                :disabled="!templateDraft.name || !templateDraft.body"
-                @click="addTemplate"
-                >批准并启用</el-button
-              >
-            </div>
-          </el-form>
-          <div v-for="template in templates" :key="template.id" class="list-row">
-            <div>
-              <b>{{ template.name }}</b
-              ><small>{{ labelFor(template.kind) }}</small>
-            </div>
-            <el-tag :type="template.approved ? 'success' : 'warning'">{{
-              template.approved ? '已批准' : '待批准'
-            }}</el-tag>
-          </div>
-        </el-card>
-      </el-tab-pane>
-      <el-tab-pane label="通用设置" name="desktop">
-        <el-card>
-          <template #header><strong>桌面与 BOSS 工作区</strong></template>
-          <div v-if="desktop.available" class="button-row desktop-actions">
-            <el-button @click="desktop.takeOverBoss">由我接管 BOSS</el-button>
-            <el-button type="warning" plain @click="desktop.clearBossSession"
-              >退出 BOSS 并清除登录状态</el-button
-            >
-            <el-switch
-              :model-value="autostart"
-              active-text="登录电脑后启动"
-              @change="setAutostart"
+        </div></template
+      >
+      <el-form
+        v-if="!tasks.length || showNewTask"
+        :disabled="busy"
+        label-position="top"
+        class="settings-grid"
+      >
+        <el-form-item label="关键词"
+          ><el-input v-model="taskDraft.keywords" placeholder="后端, Python"
+        /></el-form-item>
+        <el-form-item label="城市"
+          ><el-input v-model="taskDraft.city" placeholder="上海"
+        /></el-form-item>
+        <el-collapse class="wide"
+          ><el-collapse-item title="可选筛选" name="filters"
+            ><div class="settings-grid">
+              <el-form-item label="最低月薪（元）"
+                ><el-input-number v-model="taskDraft.salary_min" :min="0" :step="1000"
+              /></el-form-item>
+              <el-form-item label="最高月薪（元）"
+                ><el-input-number v-model="taskDraft.salary_max" :min="0" :step="1000"
+              /></el-form-item>
+              <el-form-item label="经验要求"
+                ><el-input v-model="taskDraft.experience" placeholder="例如：3-5年"
+              /></el-form-item>
+              <el-form-item label="学历要求"
+                ><el-input v-model="taskDraft.education" placeholder="例如：本科"
+              /></el-form-item>
+              <el-form-item label="排除公司"
+                ><el-input v-model="taskDraft.excluded_companies" placeholder="公司 A, 公司 B"
+              /></el-form-item></div></el-collapse-item
+        ></el-collapse>
+        <div class="wide">
+          <el-button :disabled="!taskDraft.keywords || busy" @click="addTask"
+            >保存找岗条件</el-button
+          >
+        </div>
+      </el-form>
+      <el-form v-for="task in tasks" :key="task.id" :disabled="busy" class="task-editor">
+        <strong>{{ task.name }}</strong>
+        <p>{{ task.keywords.join('、') }} · {{ task.city || '不限城市' }}</p>
+        <el-collapse
+          ><el-collapse-item title="编辑条件" name="edit">
+            <el-input v-model="task.name" aria-label="任务名称" />
+            <el-input
+              :model-value="task.keywords.join(', ')"
+              aria-label="任务关键词"
+              @update:model-value="task.keywords = splitList(String($event))"
             />
-          </div>
-          <p v-else class="muted">请在 JobPilot 桌面应用中管理 BOSS 工作区。</p>
-        </el-card>
-      </el-tab-pane>
-    </el-tabs>
+            <el-input v-model="task.city" aria-label="任务城市" placeholder="不限城市" />
+            <el-input-number
+              v-model="task.salary_min"
+              aria-label="最低月薪"
+              :min="0"
+              :step="1000"
+            />
+            <el-input-number
+              v-model="task.salary_max"
+              aria-label="最高月薪"
+              :min="0"
+              :step="1000"
+            />
+            <el-input v-model="task.experience" aria-label="经验要求" placeholder="不限经验" />
+            <el-input v-model="task.education" aria-label="学历要求" placeholder="不限学历" />
+            <el-input
+              :model-value="task.excluded_companies.join(', ')"
+              aria-label="排除公司"
+              @update:model-value="task.excluded_companies = splitList(String($event))"
+            />
+            <el-button :disabled="!isTaskDirty(task)" size="small" @click="saveTask(task)"
+              >保存编辑</el-button
+            ></el-collapse-item
+          ></el-collapse
+        >
+        <div class="button-row">
+          <el-button
+            size="small"
+            :disabled="!task.enabled || startBlocked"
+            @click="startAssistant(task)"
+            >仅运行此条件</el-button
+          >
+
+          <el-button size="small" type="danger" text @click="removeTask(task)">删除任务</el-button>
+          <el-switch
+            aria-label="参与找岗"
+            active-text="参与找岗"
+            :model-value="task.enabled"
+            @change="toggleTask(task)"
+          />
+        </div>
+      </el-form>
+    </el-card>
+    <el-card id="assistant-policy">
+      <template #header><strong>运行安排</strong></template>
+      <el-form :disabled="busy" label-position="top" class="settings-grid">
+        <el-form-item
+          v-if="startRequested && !settings?.risk_acknowledged"
+          class="wide"
+          label="首次授权确认"
+        >
+          <el-checkbox v-model="form.risk_acknowledged">
+            我理解非官方自动化可能触发账号限制或风控；薪资、面试、Offer、拒绝及个人资料需逐次确认
+          </el-checkbox>
+        </el-form-item>
+        <h3 class="settings-section-heading">运行时段</h3>
+
+        <el-form-item label="运行开始"
+          ><el-time-select v-model="form.window_start" start="00:00" step="00:30" end="23:30"
+        /></el-form-item>
+        <el-form-item label="运行结束"
+          ><el-time-select v-model="form.window_end" start="00:00" step="00:30" end="23:30"
+        /></el-form-item>
+        <el-form-item label="每日联系上限"
+          ><el-input-number v-model="form.daily_contact_limit" :min="1" :max="20"
+        /></el-form-item>
+        <el-collapse class="wide settings-limits"
+          ><el-collapse-item title="高级设置" name="limits"
+            ><div class="settings-grid">
+              <el-form-item label="本地时区"><el-input v-model="form.timezone" /></el-form-item>
+              <h3 class="settings-section-heading">匹配要求</h3>
+              <el-form-item label="最低匹配分"
+                ><el-input-number v-model="form.minimum_score" :min="75" :max="100"
+              /></el-form-item>
+              <el-form-item label="最低证据覆盖率"
+                ><el-input-number v-model="form.minimum_coverage" :min="0.6" :max="1" :step="0.01"
+              /></el-form-item>
+              <h3 class="settings-section-heading">每日额度</h3>
+              <el-form-item label="每日评估上限"
+                ><el-input-number v-model="form.daily_evaluation_limit" :min="1" :max="50"
+              /></el-form-item>
+              <el-form-item label="每日模型请求上限"
+                ><el-input-number v-model="form.daily_provider_request_limit" :min="1"
+              /></el-form-item>
+              <el-form-item label="每日模型用量上限（Token）"
+                ><el-input-number v-model="form.daily_token_limit" :min="1" :step="1000"
+              /></el-form-item>
+              <el-form-item label="每日费用上限（美元）"
+                ><el-input-number v-model="form.daily_cost_limit_usd" :min="0" :step="0.1"
+              /></el-form-item>
+              <el-form-item label="单批页面上限"
+                ><el-input-number v-model="form.run_page_limit" :min="1"
+              /></el-form-item>
+              <el-form-item label="单批岗位上限"
+                ><el-input-number v-model="form.run_job_limit" :min="1"
+              /></el-form-item>
+              <el-form-item label="单批动作上限"
+                ><el-input-number v-model="form.run_action_limit" :min="1"
+              /></el-form-item>
+              <el-form-item label="单批时长上限（秒）"
+                ><el-input-number v-model="form.run_duration_seconds" :min="60" :step="60"
+              /></el-form-item></div></el-collapse-item
+        ></el-collapse>
+      </el-form>
+      <el-button :disabled="busy" @click="saveSettings">仅保存设置</el-button>
+    </el-card>
   </section>
 </template>

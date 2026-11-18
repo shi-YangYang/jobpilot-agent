@@ -79,7 +79,6 @@ import {
 
 if (electronSquirrelStartup) app.quit();
 
-
 const BACKEND_ORIGIN =
   process.env.JOBPILOT_BACKEND_ORIGIN ?? "http://127.0.0.1:8080";
 const BOSS_PARTITION = "persist:jobpilot-boss";
@@ -179,7 +178,8 @@ const messageSyncCursor = new MessageSyncCursor();
 const connectorPageScheduler = new ConnectorPageScheduler();
 let commandExecutor: ConnectorCommandExecutor | null = null;
 const desktopState = new DesktopStateController(DEVELOPER_MODE);
-let runtimeManager: DesktopRuntimeManager | StandaloneRuntimeManager | null = null;
+let runtimeManager: DesktopRuntimeManager | StandaloneRuntimeManager | null =
+  null;
 let configuredRuntime: ReturnType<typeof loadRuntimeManifest> | null = null;
 let runtimeEnvironmentPath = "";
 let runtimeInitialization: Promise<void> | null = null;
@@ -1549,6 +1549,39 @@ function stopConnectorPolling(): void {
   connectorPageScheduler.cancelPending();
 }
 
+async function goalSearchTick(): Promise<void> {
+  if (
+    !stopped ||
+    isQuitting ||
+    !client ||
+    !connector ||
+    !bossWindow?.isVisible()
+  )
+    return;
+  const activeClient = client;
+  const activeConnector = connector;
+  const isCurrent = () =>
+    !isQuitting && client === activeClient && connector === activeConnector;
+  await connectorPageScheduler.poll("command", isCurrent, async () => {
+    try {
+      const capability = await activeConnector.detectCapability();
+      if (
+        ["login_required", "captcha", "risk_control", "unknown"].includes(
+          capability.kind,
+        )
+      )
+        return;
+      const command = await activeClient.claim(true);
+      if (!command || !isCurrent() || command.kind !== "open_search") return;
+      activeConnector.resumeReadOnly();
+      ensureCommandExecutor();
+      await commandExecutor?.execute(command);
+    } catch {
+      /* Persisted command lease settles uncertainty on the backend. */
+    }
+  });
+}
+
 async function commandTick(): Promise<void> {
   if (stopped || isQuitting || !client || !connector || !commandExecutor)
     return;
@@ -1655,11 +1688,7 @@ async function heartbeatTick(): Promise<void> {
     const reportedGeneration = pollingGeneration;
     await activeClient.heartbeat(connectorState, capability?.reason);
     const currentReadiness = await activeClient.readiness();
-    if (
-      !isSameConnection() ||
-      reportedGeneration !== pollingGeneration
-    )
-      return;
+    if (!isSameConnection() || reportedGeneration !== pollingGeneration) return;
     backendState = "已连接";
     desktopState.update({
       phase: "ready",
@@ -1920,7 +1949,10 @@ async function initializeDesktopRuntimeOnce(): Promise<void> {
   if (!runtimeManager) {
     const activeClient = client;
     const projectOverride = desktopProjectOverride();
-    const RuntimeManager = configuredRuntime.manifest.runtime_kind === "standalone" ? StandaloneRuntimeManager : DesktopRuntimeManager;
+    const RuntimeManager =
+      configuredRuntime.manifest.runtime_kind === "standalone"
+        ? StandaloneRuntimeManager
+        : DesktopRuntimeManager;
     runtimeManager = new RuntimeManager({
       runtime: configuredRuntime,
       environmentPath: runtimeEnvironmentPath,
@@ -2267,9 +2299,13 @@ void app
             ? "runtime-manifest.json"
             : "runtime-manifest.source.json",
         );
-        if (DESKTOP_TEST_MODE && configuredRuntime.manifest.runtime_kind === "standalone") {
+        if (
+          DESKTOP_TEST_MODE &&
+          configuredRuntime.manifest.runtime_kind === "standalone"
+        ) {
           const testPort = process.env.JOBPILOT_STANDALONE_TEST_PORT;
-          if (!testPort || !/^1809[6-9]$/u.test(testPort)) throw new Error("standalone_test_port_invalid");
+          if (!testPort || !/^1809[6-9]$/u.test(testPort))
+            throw new Error("standalone_test_port_invalid");
           configuredRuntime.manifest.frontend_origin = `http://127.0.0.1:${testPort}`;
         }
         frontendOrigin = configuredRuntime.manifest.frontend_origin;
@@ -2316,7 +2352,9 @@ void app
           availableActions: ["retry", "quit"],
         });
       },
-      configuredRuntime?.manifest.runtime_kind === "standalone" ? bootstrapUrl : undefined,
+      configuredRuntime?.manifest.runtime_kind === "standalone"
+        ? bootstrapUrl
+        : undefined,
     );
     desktopState.subscribe((state) => {
       desktopWindowPresenter.present(state);
@@ -2343,7 +2381,10 @@ void app
         },
       };
     }
-    setInterval(() => void commandTick(), COMMAND_INTERVAL_MS);
+    setInterval(() => {
+      void commandTick();
+      void goalSearchTick();
+    }, COMMAND_INTERVAL_MS);
     setInterval(() => void heartbeatTick(), HEARTBEAT_INTERVAL_MS);
     setInterval(() => void messageSyncTick(), MESSAGE_SYNC_INTERVAL_MS);
     setInterval(() => void notificationTick(), NOTIFICATION_INTERVAL_MS);

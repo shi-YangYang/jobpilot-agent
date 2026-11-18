@@ -1,6 +1,10 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
+import ChatView from '../views/ChatView.vue'
 import HomeView from '../views/HomeView.vue'
+import ModelSettingsView from '../views/ModelSettingsView.vue'
+import MessageTemplatesView from '../views/MessageTemplatesView.vue'
+import GeneralSettingsView from '../views/GeneralSettingsView.vue'
 import AutomationSettingsView from '../views/AutomationSettingsView.vue'
 import CalendarView from '../views/CalendarView.vue'
 import ConversationView from '../views/ConversationView.vue'
@@ -17,10 +21,16 @@ const developerRoutes = window.jobpilotDesktop?.developerMode
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
+    { path: '/chat', component: ChatView },
     { path: '/', component: HomeView },
     { path: '/profile', component: ProfileView },
     { path: '/positions/:id', component: PositionView, props: true },
-    { path: '/automation/settings', component: AutomationSettingsView },
+    { path: '/automation/settings', redirect: '/settings/assistant' },
+    { path: '/settings', redirect: '/settings/models' },
+    { path: '/settings/models', component: ModelSettingsView },
+    { path: '/settings/assistant', component: AutomationSettingsView },
+    { path: '/settings/templates', component: MessageTemplatesView },
+    { path: '/settings/general', component: GeneralSettingsView },
     {
       path: '/automation/pipeline',
       redirect: (to) => ({

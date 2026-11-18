@@ -93,6 +93,8 @@ class EvaluationJob(Base):
         Index("ix_evaluation_jobs_claim", "status", "queued_at"),
     )
 
+    agent_goal_id: Mapped[UUID | None] = mapped_column(nullable=True, index=True)
+
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     position_id: Mapped[UUID] = mapped_column(
         ForeignKey("positions.id", ondelete="CASCADE"), index=True
@@ -204,6 +206,8 @@ class AutomationSettings(Base):
 
 class SearchTask(Base):
     __tablename__ = "search_tasks"
+
+    agent_goal_id: Mapped[UUID | None] = mapped_column(nullable=True, index=True)
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     name: Mapped[str] = mapped_column(String(160))
@@ -329,6 +333,8 @@ class AutomationRun(Base):
             sqlite_where=text("kind = 'scheduled'"),
         ),
     )
+
+    agent_goal_id: Mapped[UUID | None] = mapped_column(nullable=True, index=True)
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     kind: Mapped[str] = mapped_column(String(32))
@@ -500,4 +506,76 @@ class CompanionEvent(Base):
     event_id: Mapped[str] = mapped_column(String(128), unique=True)
     event_type: Mapped[str] = mapped_column(String(60))
     safe_payload: Mapped[dict[str, Any]] = mapped_column(JSON_VALUE, default=dict)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
+
+
+from app.agent.storage import GoalJSON, GoalText  # noqa: E402
+
+
+class AgentGoal(Base):
+    __tablename__ = "agent_goals"
+    __table_args__ = (
+        Index(
+            "uq_agent_goal_active",
+            "active_slot",
+            unique=True,
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    active_slot: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    title: Mapped[str] = mapped_column(GoalText("title"), default="")
+    message_sequence: Mapped[int] = mapped_column(Integer, default=0)
+    chat_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    text: Mapped[str] = mapped_column(GoalText("goal_text"))
+    status: Mapped[str] = mapped_column(String(32), default="ready", index=True)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    sequence: Mapped[int] = mapped_column(Integer, default=0)
+    rounds: Mapped[int] = mapped_column(Integer, default=0)
+    plan: Mapped[dict[str, Any]] = mapped_column(GoalJSON("plan"), default=dict)
+    feedback: Mapped[list[dict[str, Any]]] = mapped_column(GoalJSON("feedback"), default=list)
+    observations: Mapped[list[dict[str, Any]]] = mapped_column(
+        GoalJSON("observations"), default=list
+    )
+    position_ids: Mapped[list[str]] = mapped_column(JSON_VALUE, default=list)
+    search_authorized: Mapped[bool] = mapped_column(Boolean, default=False)
+    summary: Mapped[str] = mapped_column(GoalText("summary"), default="正在整理目标")
+    waiting_reason: Mapped[str | None] = mapped_column(GoalText("waiting_reason"), nullable=True)
+    pending_ref: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
+
+
+class AgentOperation(Base):
+    __tablename__ = "agent_operations"
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    goal_id: Mapped[UUID] = mapped_column(
+        ForeignKey("agent_goals.id", ondelete="CASCADE"), index=True
+    )
+    version: Mapped[int] = mapped_column(Integer)
+    sequence: Mapped[int] = mapped_column(Integer)
+    __table_args__ = (UniqueConstraint("goal_id", "version", "sequence"),)
+    status: Mapped[str] = mapped_column(String(32), default="reserved")
+    action: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    signature: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    request: Mapped[dict[str, Any]] = mapped_column(GoalJSON("request"), default=dict)
+    reference: Mapped[str | None] = mapped_column(String(100), nullable=True)
+
+
+class AgentMessage(Base):
+    __tablename__ = "agent_messages"
+    __table_args__ = (
+        UniqueConstraint("goal_id", "sequence"),
+        UniqueConstraint("goal_id", "request_id"),
+    )
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    goal_id: Mapped[UUID] = mapped_column(
+        ForeignKey("agent_goals.id", ondelete="CASCADE"), index=True
+    )
+    sequence: Mapped[int] = mapped_column(Integer)
+    request_id: Mapped[str] = mapped_column(String(100))
+    role: Mapped[str] = mapped_column(String(20))
+    body: Mapped[str] = mapped_column(GoalText("message"))
+    intent: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    position_id: Mapped[UUID | None] = mapped_column(nullable=True)
+    context_valid: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)

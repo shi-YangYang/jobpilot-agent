@@ -294,8 +294,6 @@ async def post_action(
     return await queue_action(session, settings, payload)
 
 
-
-
 @router.get("/pipeline", response_model=list[PipelineItem])
 async def get_pipeline(
     scope: Scope | None = None,
@@ -1244,13 +1242,16 @@ async def post_heartbeat(
 @companion_router.post("/commands/claim", response_model=ActionRead | None)
 async def claim_command(
     payload: ActionClaim,
+    goal_search_only: bool = False,
     credential: CompanionCredential = Depends(require_companion),
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> ActionRead | None:
     if credential.device_id != payload.device_id:
         raise AppError(403, "device_mismatch", "Token 与设备标识不匹配。")
-    return await claim_action(session, settings, payload.device_id)
+    return await claim_action(
+        session, settings, payload.device_id, goal_search_only=goal_search_only
+    )
 
 
 @companion_router.post("/commands/{action_id}/claim", response_model=ActionRead | None)

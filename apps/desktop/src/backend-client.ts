@@ -116,9 +116,11 @@ export class BackendClient {
     });
   }
 
-  async claim(): Promise<ActionCommand | null> {
+  async claim(goalSearchOnly = false): Promise<ActionCommand | null> {
     return this.authenticated<ActionCommand | null>(
-      "/api/companion/commands/claim",
+      goalSearchOnly
+        ? "/api/companion/commands/claim?goal_search_only=true"
+        : "/api/companion/commands/claim",
       {
         method: "POST",
         body: JSON.stringify({ device_id: this.deviceId }),

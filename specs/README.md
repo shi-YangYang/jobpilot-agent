@@ -1,6 +1,6 @@
 # Spec 索引
 
-每个功能目录只保留一个 `spec.md`，包含需求、用户批准、必要的实施要点和最终交付结果。Spec 001～006 均已完成；以下 PASS 均为历史结论，只覆盖当时的候选与验证范围。
+每个功能目录只保留一个 `spec.md`，包含需求、用户批准、必要的实施要点和最终交付结果。Spec 001～009 均已完成；以下 PASS 均为历史结论，只覆盖当时的候选与验证范围。
 
 | Spec | 能力 | 交付证据 |
 | --- | --- | --- |
@@ -10,12 +10,19 @@
 | [004 应用目录重组](spec-004-repository-layout/spec.md) | 迁移到 apps/api、apps/web、apps/desktop，并同步构建与文档 | 2026-11-16 独立 PASS；Windows、PowerShell 和 CI runner 未实跑 |
 | [005 产品瘦身](spec-005-product-simplification/spec.md) | 统一 Web/桌面、静默启动、四阶段投递与任务导向页面 | 2026-11-17 独立 PASS；停止恢复、原生附件、两端布局及本机 arm64 DMG 通过 |
 | [006 独立桌面](spec-006-standalone-desktop/spec.md) | 内置 Python/FastAPI、SQLite 和网页，安装及启动无需 Docker | 2026-11-17 Mac arm64 独立 PASS；正式本机已迁移并启动，精简后的 DMG 已交付；Windows 后续 |
+| [007 目标驱动 Agent](spec-007-goal-driven-agent/spec.md) | LangGraph 动态决策、目标与反馈、受控搜索评估、暂停恢复、桌面模型设置 | 2026-11-17 独立 PASS，Mac App/DMG已更新；本机模型桩通过，DeepSeek真实调用待用户配置 |
+| [008 设置导航与模型配置](spec-008-settings-navigation/spec.md) | 设置子菜单与独立页面、获取模型列表、极简配置 | 2026-11-17 独立 PASS；四页导航与模型获取/测试/保存、1440/390px布局通过，Mac App/DMG已更新 |
+| [009 独立求职聊天](spec-009-agent-chat/spec.md) | 会话历史、多轮Agent对话、加号功能与自然语言双入口 | 2026-11-18 交付；聊天完整流程、重启、安全边界及宽窄布局独立PASS，Mac App/DMG已更新 |
 
 Spec 003 扩展 Spec 002 的桌面入口、自动连接与生命周期；Spec 001/002 中的旧 Web/控制页与配对流程应结合 Spec 003 阅读。已有授权、安全及证据边界继续有效，不能用旧计划恢复已移除的正式入口。
 
 Spec 005 取代旧导航、常驻技术状态和首次四步引导，采用五个主入口与四阶段投递；原授权、安全及证据边界保留。
 
 Spec 006 取代正式桌面的 Docker/PostgreSQL 依赖；独立桌面使用 SQLite，旧 PostgreSQL 仅保留开发、既有 CI 和迁移用途。Mac 本机验证不代表其他平台、签名、公证或公开发布已经完成。
+
+Spec 008 将设置拆为四个子页面，以服务返回的模型列表取代 Spec 007 的 DeepSeek 预设按钮；原目标 Agent、授权和模型配置安全边界继续有效。
+
+Spec 009 将目标入口从岗位页移至独立“聊天”，采用六项主导航；新增会话与消息历史，加号功能和自然语言共用原Agent。原授权、预算、停止及模型配置边界继续有效。
 
 ## 文件约定
 

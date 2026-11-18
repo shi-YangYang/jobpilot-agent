@@ -23,17 +23,21 @@ from uuid import UUID, uuid4
 
 from dotenv import dotenv_values
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
-from sqlalchemy import select, text
+from sqlalchemy import JSON, Text, bindparam, select, text, type_coerce, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app import models  # noqa: F401
+from app.agent.storage import GoalJSON, GoalText
 from app.core.checkpoints import checkpoint_context
 from app.core.database import Base
 from app.core.sqlite_migrations import SCHEMA_VERSION, upgrade_database
 
 _MODELS = models
 
-PG_VERSION = "0007_archived_source"
+PG_VERSION = "0009_agent_chat"
+PRE_CHAT_VERSIONS = {"0008_goal_agent", "sqlite_0002"}
+LEGACY_VERSIONS = {"0007_archived_source", "sqlite_0001"}
+AGENT_TABLES = {"agent_goals", "agent_operations", "agent_messages"}
 
 
 def pack(value: Any) -> Any:
@@ -111,14 +115,37 @@ async def export_bundle(config_path: Path, destination: Path) -> None:
     try:
         async with engine.begin() as connection:
             version = await connection.scalar(text("SELECT version_num FROM alembic_version"))
-            if version not in (PG_VERSION, SCHEMA_VERSION):
+            if version not in {PG_VERSION, SCHEMA_VERSION, *LEGACY_VERSIONS, *PRE_CHAT_VERSIONS}:
                 raise ValueError("source_version_unsupported")
+            payload["source_version"] = version
+            tables = [
+                table
+                for table in Base.metadata.sorted_tables
+                if (version not in LEGACY_VERSIONS or table.name not in AGENT_TABLES)
+                and (version not in PRE_CHAT_VERSIONS or table.name != "agent_messages")
+            ]
             if engine.dialect.name == "postgresql":
-                names = [table.name for table in Base.metadata.sorted_tables]
+                names = [table.name for table in tables]
                 names += ["checkpoints", "checkpoint_writes", "checkpoint_blobs"]
                 await connection.execute(text("LOCK TABLE " + ", ".join(names) + " IN SHARE MODE"))
-            for table in Base.metadata.sorted_tables:
-                rows = (await connection.execute(select(table))).mappings().all()
+            for table in tables:
+                columns = [
+                    c
+                    for c in table.columns
+                    if (version not in LEGACY_VERSIONS or c.name != "agent_goal_id")
+                    and not (
+                        version in PRE_CHAT_VERSIONS
+                        and table.name == "agent_goals"
+                        and c.name in {"title", "message_sequence", "chat_enabled"}
+                    )
+                ]
+                columns = [
+                    type_coerce(c, Text() if isinstance(c.type, GoalText) else JSON()).label(c.name)
+                    if isinstance(c.type, (GoalText, GoalJSON))
+                    else c
+                    for c in columns
+                ]
+                rows = (await connection.execute(select(*columns))).mappings().all()
                 payload["tables"][table.name] = [pack(dict(row)) for row in rows]
             async with checkpoint_context(checkpoint_url) as saver:
                 async for checkpoint in saver.alist(None):
@@ -151,7 +178,15 @@ def read_bundle(source: Path) -> dict[str, Any]:
     if hashlib.sha256(body).hexdigest() != envelope["sha256"]:
         raise ValueError("backup_checksum_invalid")
     payload = json.loads(body)
-    if payload["format"] != 1 or set(payload["tables"]) != set(Base.metadata.tables):
+    expected = set(Base.metadata.tables)
+    if set(payload["tables"]) == expected - AGENT_TABLES and payload.get("source_version") in {
+        None,
+        *LEGACY_VERSIONS,
+    }:
+        payload["tables"].update({name: [] for name in AGENT_TABLES})
+    if payload.get("source_version") in PRE_CHAT_VERSIONS:
+        payload["tables"].setdefault("agent_messages", [])
+    if payload["format"] != 1 or set(payload["tables"]) != expected:
         raise ValueError("backup_schema_invalid")
     if len(base64.b64decode(payload["config"]["AUTOMATION_MASTER_KEY"], validate=True)) != 32:
         raise ValueError("migration_key_required")
@@ -189,6 +224,11 @@ async def load_payload(payload: dict[str, Any], url: str, checkpoint_url: str) -
                     if table.name == "positions" and row["latest_succeeded_job_id"]:
                         latest_jobs.append((row["id"], row["latest_succeeded_job_id"]))
                         row["latest_succeeded_job_id"] = None
+                    if table.name == "agent_goals":
+                        row.update(status="paused", active_slot=None, search_authorized=False)
+                        row.setdefault("title", "")
+                        row.setdefault("message_sequence", 0)
+                        row.setdefault("chat_enabled", False)
                     if table.name == "automation_settings":
                         expected = row.get("encryption_key_fingerprint")
                         if expected and expected != crypto.identifier_hmac(
@@ -211,10 +251,22 @@ async def load_payload(payload: dict[str, Any], url: str, checkpoint_url: str) -
                             error_code="migration_interrupted",
                             error_summary="迁移前的评估已停止，请手动重试。",
                         )
-                    await connection.execute(table.insert().values(**row))
+                    values = {
+                        key: bindparam(
+                            key,
+                            value,
+                            type_=Text()
+                            if isinstance(cast(Any, table.c[key]).type, GoalText)
+                            else JSON(),
+                        )
+                        if isinstance(cast(Any, table.c[key]).type, (GoalText, GoalJSON))
+                        else value
+                        for key, value in row.items()
+                    }
+                    await connection.execute(table.insert().values(**values))
             for position_id, job_id in latest_jobs:
                 await connection.execute(
-                    models.Position.__table__.update()
+                    update(models.Position)
                     .where(models.Position.id == position_id)
                     .values(latest_succeeded_job_id=job_id)
                 )

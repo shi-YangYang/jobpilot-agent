@@ -115,7 +115,7 @@ JobPilot-Agent 面向中文软件工程与 AI 工程岗位求职者，提供证�
 - Node.js、Python、Electron 和工具链版本以版本文件、依赖清单、锁文件及已批准 Plan 为准，不无故升级或重建锁文件；
 - 后端按业务能力保持模块化单体。路由、服务、ORM 与 API Schema 职责分开；每个请求或任务独立使用 AsyncSession，事务边界明确；
 - Pydantic API Schema 是契约来源。OpenAPI 快照及 TypeScript 类型通过既有工具生成，不手工修改；数据库 Schema 变化必须带 Alembic 迁移；
-- 产品使用单一 LangGraph Workflow，自有 `LLMProvider` Protocol 隔离供应商。结构化输出通过 Schema 和来源证据校验后才能进入业务结果；
+- 按 [Spec 007](specs/spec-007-goal-driven-agent/spec.md)，产品使用单一 LangGraph 主 Agent 根据目标、观察与反馈选择受控工具，原岗位评估工作流作为领域工具保留，不引入产品内 Multi-Agent。自有 `LLMProvider` Protocol 隔离供应商，结构化输出通过 Schema、来源证据及业务权限校验后才能进入业务结果；
 - 严格区分 `matched`、`missing`、`conflict`、`unknown`；未知不等于能力不足，评分不等于录用概率，历史结果保留规则版本；
 - 代码标识符、API 和数据库字段使用英文，用户界面和用户文档默认中文；
 - 未经新批准的 Spec，不引入账号、多租户、公网 SaaS、Redis/Celery、pgvector、产品内 Multi-Agent 或其他招聘平台。

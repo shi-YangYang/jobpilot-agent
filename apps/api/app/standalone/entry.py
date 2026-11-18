@@ -82,6 +82,7 @@ async def serve(options: dict[str, Any], directory: Path) -> None:
     url = urlsplit(origin)
     if url.scheme != "http" or url.hostname != "127.0.0.1" or not url.port:
         raise RuntimeError("runtime_origin_invalid")
+    app.state.standalone_config_path = directory / "standalone.json"
     management = options["management"]
     static = await asyncio.to_thread(lambda: Path(__file__).resolve().parents[2] / "web")
 

@@ -25,6 +25,7 @@ def main():
     parser.add_argument("--seed", default="implementation")
     parser.add_argument("--case", default="")
     parser.add_argument("--candidate")
+    parser.add_argument("--grep", default="", help="Run only matching existing desktop scenarios")
     parser.add_argument("--stage", choices=["all","backend","electron","audit"], default="all")
     args = parser.parse_args()
     evidence = Path(args.evidence).resolve()
@@ -90,6 +91,6 @@ def main():
         copy.parent.mkdir(exist_ok=True)
         shutil.copytree(args.candidate,copy,symlinks=True)
         run([args.python,str(ROOT/"scripts/prepare_standalone_sandbox.py"),str(copy),str(evidence)])
-        run(["pnpm","exec","playwright","test","-c","playwright.config.ts","standalone.e2e.ts"],ROOT/"apps/desktop",{"JOBPILOT_STANDALONE_CANDIDATE":str(copy),"JOBPILOT_STANDALONE_EVIDENCE":str(evidence),"JOBPILOT_STANDALONE_LAUNCHER":str(evidence/"launch-sandboxed"),"JOBPILOT_TEST_SEED":args.seed})
+        run(["pnpm","exec","playwright","test","-c","playwright.config.ts","standalone.e2e.ts",*(["--grep",args.grep] if args.grep else [])],ROOT/"apps/desktop",{"JOBPILOT_STANDALONE_CANDIDATE":str(copy),"JOBPILOT_STANDALONE_EVIDENCE":str(evidence),"JOBPILOT_STANDALONE_LAUNCHER":str(evidence/"launch-sandboxed"),"JOBPILOT_TEST_SEED":args.seed})
 
 if __name__ == "__main__": main()

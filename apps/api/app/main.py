@@ -9,6 +9,9 @@ from fastapi import APIRouter, FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 
+from app.agent import chat  # noqa: F401
+from app.agent.router import router as agent_router
+from app.agent.workflow import GoalWorker
 from app.automation.router import companion_router
 from app.automation.router import router as automation_router
 from app.automation.service import recover_expired_actions, validate_desktop_encryption_key
@@ -21,6 +24,7 @@ from app.position.router import router as position_router
 from app.profile.router import router as profile_router
 from app.providers.factory import create_provider
 from app.schemas import HealthRead, ProviderConfigRead
+from app.standalone.model_settings import router as model_settings_router
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 logger = logging.getLogger("jobpilot")
@@ -38,6 +42,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     worker = EvaluationWorker(settings, provider)
     app.state.worker = worker
     await worker.start()
+    goal_worker = GoalWorker(provider, settings, worker.checkpointer)
+    app.state.goal_worker = goal_worker
+    await goal_worker.start()
     if settings.automation_available:
         from app.core.database import SessionFactory
 
@@ -46,6 +53,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     try:
         yield
     finally:
+        await goal_worker.stop()
         await worker.stop()
         await engine.dispose()
 
@@ -141,6 +149,8 @@ async def provider_config() -> ProviderConfigRead:
     )
 
 
+api.include_router(model_settings_router)
+api.include_router(agent_router)
 api.include_router(profile_router)
 api.include_router(evaluation_router)
 api.include_router(position_router)

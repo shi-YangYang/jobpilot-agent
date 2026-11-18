@@ -15,6 +15,7 @@ from sqlalchemy.orm import selectinload
 from app.core.checkpoints import checkpoint_context
 from app.core.config import Settings
 from app.core.database import SessionFactory
+from app.evaluation.ownership import goal_evaluation_allowed
 from app.evaluation.workflow import WorkflowState, build_workflow
 from app.models import EvaluationJob, EvaluationResult, Position
 from app.providers.base import LLMProvider, ProviderFailure, Usage
@@ -60,7 +61,7 @@ class EvaluationWorker:
         checkpointer = await self._checkpointer_context.__aenter__()
         self.checkpointer = checkpointer
         await checkpointer.setup()
-        self.graph = build_workflow(self.provider, self.settings, checkpointer)
+        self.graph = build_workflow(self.provider, self.settings, checkpointer, self._before_model)
         await self._recover_interrupted()
         self._tasks = [
             asyncio.create_task(self._run(index), name=f"evaluation-worker-{index}")
@@ -95,18 +96,55 @@ class EvaluationWorker:
                 select(EvaluationJob)
                 .where(EvaluationJob.status == "queued")
                 .order_by(EvaluationJob.queued_at)
-                .with_for_update(skip_locked=True)
                 .limit(1)
             )
             job = await session.scalar(statement)
             if job is None:
                 return None
-            job.status = "running"
-            job.progress_stage = "preparing"
-            job.started_at = now
-            job.queue_ms = _elapsed_ms(job.queued_at, now)
+            if not await goal_evaluation_allowed(session, job):
+                await session.execute(
+                    update(EvaluationJob)
+                    .where(EvaluationJob.id == job.id, EvaluationJob.status == "queued")
+                    .values(
+                        status="failed",
+                        progress_stage="stopped",
+                        error_code="goal_invalidated",
+                        finished_at=now,
+                        error_summary="目标已暂停或变化，本次评估未启动。",
+                        estimated_cost_usd=0,
+                    )
+                )
+                await session.commit()
+                return None
+            claimed = await session.execute(
+                update(EvaluationJob)
+                .where(EvaluationJob.id == job.id, EvaluationJob.status == "queued")
+                .values(
+                    status="running",
+                    progress_stage="preparing",
+                    started_at=now,
+                    queue_ms=_elapsed_ms(job.queued_at, now),
+                )
+                .returning(EvaluationJob.id)
+            )
+            claimed_id = claimed.scalar_one_or_none()
             await session.commit()
-            return job.id
+            return claimed_id
+
+    async def _before_model(self, state: WorkflowState) -> None:
+        job_id = state.get("evaluation_job_id")
+        if job_id is None:
+            raise ProviderFailure("evaluation_missing", "评估任务不存在。")
+        async with SessionFactory() as session:
+            job = await session.get(EvaluationJob, UUID(job_id))
+            if (
+                job is None
+                or job.status != "running"
+                or not await goal_evaluation_allowed(session, job)
+            ):
+                raise ProviderFailure("goal_invalidated", "目标已暂停或变化，评估已停止。")
+            # Release the business write lock before making a billed request.
+            await session.commit()
 
     async def _run(self, worker_index: int) -> None:
         del worker_index
@@ -135,6 +173,8 @@ class EvaluationWorker:
                 )
                 if job is None or job.status != "running":
                     return
+                if not await goal_evaluation_allowed(session, job):
+                    raise ProviderFailure("goal_invalidated", "目标已暂停或变化，评估已停止。")
                 jd_text = job.position.jd_text
                 profile_snapshot = job.profile_snapshot
                 corrections = job.input_corrections
@@ -144,9 +184,11 @@ class EvaluationWorker:
                 max_provider_requests = (
                     job.provider_request_budget or self.settings.llm_max_provider_requests
                 )
+                await session.commit()
             state = cast(
                 WorkflowState,
                 {
+                    "evaluation_job_id": str(job_id),
                     "jd_text": jd_text,
                     "profile": profile_snapshot,
                     "corrections": corrections,
@@ -181,6 +223,23 @@ class EvaluationWorker:
             job = await session.get(EvaluationJob, job_id)
             if job is None or job.status != "running" or job.started_at is None:
                 return
+            current = await goal_evaluation_allowed(session, job)
+            job.finished_at = finished
+            job.execution_ms = _elapsed_ms(job.started_at, finished)
+            job.retry_ms = int(output.get("retry_ms", 0))
+            job.input_tokens = int(output.get("input_tokens", 0))
+            job.output_tokens = int(output.get("output_tokens", 0))
+            job.provider_requests = int(output.get("provider_requests", 0))
+            job.estimated_cost_usd = (
+                Decimal(job.input_tokens) * self.settings.llm_input_cost_per_million_usd
+                + Decimal(job.output_tokens) * self.settings.llm_output_cost_per_million_usd
+            ) / Decimal(1_000_000)
+            if not current:
+                job.status, job.progress_stage = "failed", "stopped"
+                job.error_code = "goal_invalidated"
+                job.error_summary = "目标已暂停或变化，已结算调用用量，未保存过期结果。"
+                await session.commit()
+                return
             result = EvaluationResult(
                 job_id=job.id,
                 parsed_job=analysis.parsed_job.model_dump(mode="json"),
@@ -200,16 +259,6 @@ class EvaluationWorker:
             session.add(result)
             job.status = "succeeded"
             job.progress_stage = "completed"
-            job.finished_at = finished
-            job.execution_ms = _elapsed_ms(job.started_at, finished)
-            job.retry_ms = int(output.get("retry_ms", 0))
-            job.input_tokens = int(output.get("input_tokens", 0))
-            job.output_tokens = int(output.get("output_tokens", 0))
-            job.provider_requests = int(output.get("provider_requests", 0))
-            job.estimated_cost_usd = (
-                Decimal(job.input_tokens) * self.settings.llm_input_cost_per_million_usd
-                + Decimal(job.output_tokens) * self.settings.llm_output_cost_per_million_usd
-            ) / Decimal(1_000_000)
             position = await session.get(Position, job.position_id)
             if position is not None:
                 position.latest_succeeded_job_id = job.id

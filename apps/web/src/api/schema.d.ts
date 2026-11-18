@@ -793,6 +793,179 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/goals': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Goals */
+    get: operations['goals_api_goals_get']
+    put?: never
+    /** Create */
+    post: operations['create_api_goals_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/goals/conversations': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** New Conversation */
+    post: operations['new_conversation_api_goals_conversations_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/goals/{goal_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /** Edit */
+    put: operations['edit_api_goals__goal_id__put']
+    post?: never
+    /** Delete Goal */
+    delete: operations['delete_goal_api_goals__goal_id__delete']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/goals/{goal_id}/command': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Command */
+    post: operations['command_api_goals__goal_id__command_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/goals/{goal_id}/confirm': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Confirm */
+    post: operations['confirm_api_goals__goal_id__confirm_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/goals/{goal_id}/feedback': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Feedback */
+    post: operations['feedback_api_goals__goal_id__feedback_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/goals/{goal_id}/feedback/{feedback_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /** Delete Feedback */
+    delete: operations['delete_feedback_api_goals__goal_id__feedback__feedback_id__delete']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/goals/{goal_id}/messages': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Messages */
+    get: operations['messages_api_goals__goal_id__messages_get']
+    put?: never
+    /** Send */
+    post: operations['send_api_goals__goal_id__messages_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/goals/{goal_id}/messages/{message_id}/context': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /** Forget */
+    delete: operations['forget_api_goals__goal_id__messages__message_id__context_delete']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/goals/{goal_id}/title': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    /** Rename */
+    patch: operations['rename_api_goals__goal_id__title_patch']
+    trace?: never
+  }
   '/api/health/live': {
     parameters: {
       query?: never
@@ -821,6 +994,58 @@ export interface paths {
     get: operations['ready_api_health_ready_get']
     put?: never
     post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/model-settings': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Get Model Settings */
+    get: operations['get_model_settings_api_model_settings_get']
+    /** Put Model Settings */
+    put: operations['put_model_settings_api_model_settings_put']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/model-settings/models': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** List Models */
+    post: operations['list_models_api_model_settings_models_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/model-settings/test': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Test Model Settings */
+    post: operations['test_model_settings_api_model_settings_test_post']
     delete?: never
     options?: never
     head?: never
@@ -1437,6 +1662,50 @@ export interface components {
        */
       updated_at: string
     }
+    /** ChatMessageRead */
+    ChatMessageRead: {
+      /** Body */
+      body: string
+      /** Context Valid */
+      context_valid: boolean
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string
+      /** Intent */
+      intent: string | null
+      /** Position Id */
+      position_id: string | null
+      /** Role */
+      role: string
+      /** Sequence */
+      sequence: number
+    }
+    /** ChatRename */
+    ChatRename: {
+      /** Title */
+      title: string
+    }
+    /** ChatWrite */
+    ChatWrite: {
+      /** Intent */
+      intent?: ('search' | 'analyze' | 'progress' | 'conditions') | null
+      /** Position Id */
+      position_id?: string | null
+      /**
+       * Request Id
+       * Format: uuid
+       */
+      request_id: string
+      /** Text */
+      text: string
+    }
     /** ClaimReference */
     ClaimReference: {
       /** Source Path */
@@ -1480,6 +1749,15 @@ export interface components {
        * @constant
        */
       token_type: 'bearer'
+    }
+    /** ConfirmPlan */
+    ConfirmPlan: {
+      /** Risk Acknowledged */
+      risk_acknowledged: boolean
+      /** Search Authorized */
+      search_authorized: boolean
+      /** Version */
+      version: number
     }
     /** ConnectorEnable */
     ConnectorEnable: {
@@ -1812,6 +2090,75 @@ export interface components {
       /** Value */
       value?: unknown | null
     }
+    /** FeedbackWrite */
+    FeedbackWrite: {
+      /** Position Id */
+      position_id?: string | null
+      /** Text */
+      text: string
+    }
+    /** GoalCommand */
+    GoalCommand: {
+      /**
+       * Command
+       * @enum {string}
+       */
+      command: 'pause' | 'resume' | 'complete'
+    }
+    /** GoalRead */
+    GoalRead: {
+      /**
+       * Chat Enabled
+       * @default false
+       */
+      chat_enabled: boolean
+      /** Feedback */
+      feedback: {
+        [key: string]: unknown
+      }[]
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string
+      /**
+       * Mode
+       * @default demo
+       */
+      mode: string
+      /** Observations */
+      observations: {
+        [key: string]: unknown
+      }[]
+      /** Plan */
+      plan: {
+        [key: string]: unknown
+      }
+      /** Position Ids */
+      position_ids: string[]
+      /** Search Authorized */
+      search_authorized: boolean
+      /** Status */
+      status: string
+      /** Summary */
+      summary: string
+      /** Text */
+      text: string
+      /**
+       * Title
+       * @default
+       */
+      title: string
+      /** Version */
+      version: number
+      /** Waiting Reason */
+      waiting_reason: string | null
+    }
+    /** GoalWrite */
+    GoalWrite: {
+      /** Text */
+      text: string
+    }
     /** HTTPValidationError */
     HTTPValidationError: {
       /** Detail */
@@ -1936,6 +2283,82 @@ export interface components {
       name: string
       /** Tone */
       tone: string
+    }
+    /** ModelConnection */
+    ModelConnection: {
+      /**
+       * Api Key
+       * @default
+       */
+      api_key: string
+      /**
+       * Base Url
+       * @default https://api.deepseek.com
+       */
+      base_url: string
+      /**
+       * Clear Key
+       * @default false
+       */
+      clear_key: boolean
+    }
+    /** ModelListRead */
+    ModelListRead: {
+      /** Models */
+      models: string[]
+    }
+    /** ModelRead */
+    ModelRead: {
+      /** Base Url */
+      base_url: string
+      /** Configured */
+      configured: boolean
+      /** Editable */
+      editable: boolean
+      /** Model */
+      model: string
+      /** Provider */
+      provider: string
+      /**
+       * Restart Required
+       * @default false
+       */
+      restart_required: boolean
+    }
+    /** ModelTestRead */
+    ModelTestRead: {
+      /** Message */
+      message: string
+      /** Success */
+      success: boolean
+    }
+    /** ModelWrite */
+    ModelWrite: {
+      /**
+       * Api Key
+       * @default
+       */
+      api_key: string
+      /**
+       * Base Url
+       * @default https://api.deepseek.com
+       */
+      base_url: string
+      /**
+       * Clear Key
+       * @default false
+       */
+      clear_key: boolean
+      /**
+       * Model
+       * @default deepseek-flash
+       */
+      model: string
+      /**
+       * Provider
+       * @enum {string}
+       */
+      provider: 'fake' | 'openai-compatible'
     }
     /** NotificationRead */
     NotificationRead: {
@@ -3581,7 +4004,9 @@ export interface operations {
   }
   claim_command_api_companion_commands_claim_post: {
     parameters: {
-      query?: never
+      query?: {
+        goal_search_only?: boolean
+      }
       header?: {
         authorization?: string | null
       }
@@ -4091,6 +4516,413 @@ export interface operations {
       }
     }
   }
+  goals_api_goals_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['GoalRead'][]
+        }
+      }
+    }
+  }
+  create_api_goals_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['GoalWrite']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['GoalRead']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  new_conversation_api_goals_conversations_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['GoalRead']
+        }
+      }
+    }
+  }
+  edit_api_goals__goal_id__put: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        goal_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['GoalWrite']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['GoalRead']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  delete_goal_api_goals__goal_id__delete: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        goal_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  command_api_goals__goal_id__command_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        goal_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['GoalCommand']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['GoalRead']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  confirm_api_goals__goal_id__confirm_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        goal_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ConfirmPlan']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['GoalRead']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  feedback_api_goals__goal_id__feedback_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        goal_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FeedbackWrite']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['GoalRead']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  delete_feedback_api_goals__goal_id__feedback__feedback_id__delete: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        goal_id: string
+        feedback_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['GoalRead']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  messages_api_goals__goal_id__messages_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        goal_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ChatMessageRead'][]
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  send_api_goals__goal_id__messages_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        goal_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ChatWrite']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['GoalRead']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  forget_api_goals__goal_id__messages__message_id__context_delete: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        goal_id: string
+        message_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['GoalRead']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  rename_api_goals__goal_id__title_patch: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        goal_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ChatRename']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['GoalRead']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   live_api_health_live_get: {
     parameters: {
       query?: never
@@ -4136,6 +4968,125 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['HealthRead']
+        }
+      }
+    }
+  }
+  get_model_settings_api_model_settings_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ModelRead']
+        }
+      }
+    }
+  }
+  put_model_settings_api_model_settings_put: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ModelWrite']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ModelRead']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  list_models_api_model_settings_models_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ModelConnection']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ModelListRead']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  test_model_settings_api_model_settings_test_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ModelWrite']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ModelTestRead']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
         }
       }
     }

@@ -1,3 +1,4 @@
+import GeneralSettingsView from '../src/views/GeneralSettingsView.vue'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { http, HttpResponse } from 'msw'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -12,6 +13,19 @@ import { server } from './setup'
 import { useDesktop } from '../src/desktop'
 import { withinAssistantWindow } from '../src/assistant-status'
 enableAutoUnmount(afterEach)
+beforeEach(() =>
+  server.use(
+    http.get('http://localhost/api/model-settings', () =>
+      HttpResponse.json({
+        editable: false,
+        provider: 'fake',
+        base_url: 'https://api.deepseek.com',
+        model: 'deepseek-flash',
+        configured: false,
+      }),
+    ),
+  ),
+)
 
 const desktopActions = vi.hoisted(() => ({
   retry: vi.fn(() => Promise.resolve()),
@@ -161,8 +175,10 @@ describe('controlled automation UI', () => {
     expect(wrapper.text()).toContain('单批时长上限')
     expect(wrapper.text()).toContain('保存编辑')
     expect(wrapper.text()).toContain('删除任务')
-    expect(wrapper.text()).toContain('桌面与 BOSS 工作区')
-    const settingsRoot = wrapper.element as HTMLElement
+    expect(wrapper.text()).not.toContain('桌面与 BOSS 工作区')
+    const general = mount(GeneralSettingsView)
+    await flushPromises()
+    const settingsRoot = general.element as HTMLElement
     expect(buttonsWithExactAccessibleName(settingsRoot, '打开/返回 BOSS 工作区')).toHaveLength(0)
     expect(buttonsWithExactAccessibleName(settingsRoot, '由我接管 BOSS')).toHaveLength(1)
     expect(buttonsWithExactAccessibleName(settingsRoot, '退出 BOSS 并清除登录状态')).toHaveLength(1)
@@ -225,8 +241,13 @@ describe('controlled automation UI', () => {
 
     expect(wrapper.find('[aria-label="桌面运行状态"]').exists()).toBe(false)
     expect(wrapper.find('[aria-label="首次使用引导"]').exists()).toBe(false)
-    expect(wrapper.findAll('aside nav .el-menu-item')).toHaveLength(5)
-    const settingsSurface = wrapper.get('main.main')
+    expect(wrapper.findAll('aside nav .el-menu-item')).toHaveLength(8)
+    expect(wrapper.findAll('aside nav .el-sub-menu')).toHaveLength(1)
+    expect(wrapper.findAll('aside nav .el-sub-menu .el-menu-item')).toHaveLength(4)
+    expect(wrapper.get('main.main').text()).not.toContain('桌面与 BOSS 工作区')
+    const general = mount(GeneralSettingsView)
+    await flushPromises()
+    const settingsSurface = general
     expect(
       buttonsWithExactAccessibleName(
         settingsSurface.element as HTMLElement,

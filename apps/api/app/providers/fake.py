@@ -63,8 +63,11 @@ class FakeProvider:
                 retryable=True,
                 usage=Usage(requests=1, request_id="fake-failed-request"),
             )
-        if schema is JobAnalysisOutput:
-            value: BaseModel = self._analyze(payload)
+        if schema.__name__ == "Decision":
+            from app.agent.demo import demo_decision
+            value: BaseModel = demo_decision(payload)
+        elif schema is JobAnalysisOutput:
+            value = self._analyze(payload)
         elif schema is InterviewPreparationOutput:
             value = self._interview(payload)
         elif schema is InboundIntent:

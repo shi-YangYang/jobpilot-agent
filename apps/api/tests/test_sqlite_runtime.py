@@ -25,7 +25,7 @@ async def test_versioned_database_rejects_unknown(tmp_path):
     upgrade_database(database)
     upgrade_database(database)
     with sqlite3.connect(database) as connection:
-        assert connection.execute('SELECT version_num FROM alembic_version').fetchone() == ('sqlite_0001',)
+        assert connection.execute('SELECT version_num FROM alembic_version').fetchone() == ('sqlite_0002',)
         connection.execute("UPDATE alembic_version SET version_num='future'")
     with pytest.raises(RuntimeError, match='schema_unsupported'):
         upgrade_database(database)

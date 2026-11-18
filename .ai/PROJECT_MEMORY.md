@@ -4,16 +4,18 @@
 
 | 字段 | 当前值 |
 | --- | --- |
-| 最后更新 | 2026-11-17 |
-| 项目阶段 | V0.3 已交付；Spec 006 Mac 独立桌面已完成 |
-| 代码状态 | Spec 001～006 均已实现；Spec 006 独立验收 PASS，正式本机已切换内置后端/SQLite，arm64 DMG 已同步；具体提交状态以 Git 为准 |
+| 最后更新 | 2026-11-18 |
+| 项目阶段 | Mac 独立桌面、目标 Agent、设置导航与独立聊天已交付 |
+| 代码状态 | Spec 001～009 均已实现；Spec009独立验收PASS，本机App/DMG已更新；本轮未commit/push，具体状态以Git为准 |
 | Git 仓库 | `origin = git@github.com:shi-YangYang/jobpilot-agent.git`，默认分支 `main` |
-| 当前 Spec | `/specs/spec-006-standalone-desktop/spec.md`（Implemented） |
-| 当前任务 | 按用户要求将 Spec 001～006 整理为每个目录一个 spec.md，保留需求、批准、实施要点与交付结果，移除过程文件并同步规则。用户已授权将此前产品瘦身、独立桌面、打包修复与本次整理一起本地提交；具体提交状态以 Git 为准，不推送 |
+| 当前 Spec | `/specs/spec-009-agent-chat/spec.md`（Implemented） |
+| 当前任务 | Spec009已交付：独立聊天、加号功能/自然语言双入口、密文多轮历史，完整聊天/安全及760px布局独立PASS。正式App已打开聊天及功能菜单，DMG159.44MB更新，模型配置保持，临时包已清理；未commit/push |
 | 当前协调运行时 | Codex 下的 GPT |
 | 备用协调运行时 | OpenCode 下的 DeepSeek |
 
 ## 已完成状态
+
+- 2026-11-18 完成Spec009：目标面板移入独立聊天，会话与加号四功能共用LangGraph Agent。完整聊天G4与最终独立布局通过，遗忘条件、只读意图和会话草稿边界已闭环；实际本机菜单可见。升级前私有备份为 `~/Library/Application Support/JobPilot Companion/backups/spec009-20261117T155824Z/runtime-before`，配置字节保持，正式包更新，10个临时二进制目录清理。当前演示模式，真实模型/BOSS写入0；未commit/push。
 
 - Spec 001 岗位评估 MVP 已完成实施、返工和独立验收，第 5 轮验收为 `PASS`；
 - 通用 OpenAI-compatible Provider 已支持能力感知的 JSON Schema、JSON Object 和提示词降级，并以 Pydantic 作为统一结构化输出门禁；
@@ -35,7 +37,7 @@
 
 - 2026-11-17 完成 Spec 006：Electron内置Python/FastAPI与Vue，SQLite业务/检查点持久化；独立PASS覆盖源码外隔离运行、合成消息→待确认日程、生命周期和迁移边界，真实发送0。修复FakeProvider空地点和同频消息轮询饥饿。正式PG已备份、导入并切换，首页可见且原密钥/配置/Session保持；助手暂停。备份位于`~/Library/Application Support/JobPilot Companion/backups/spec006-20261117T010727Z`，旧runtime存于其中`runtime-before`，旧PG卷`jobpilot_postgres_data`保留。回滚安装包后来按用户明确要求删除，迁移备份仍保留。旧三个正式容器及空网络已删除，原历史11个测试容器/4个空网络也已清理；未删用户数据或其他项目资源。Mac未签名/公证，Windows独立版后续。
 
-- Spec 006 打包修复已独立 PASS，当前 DMG 159.36MB、App 368.72MB。按用户要求删除18份临时/回滚App、5个旧或重复安装包及二进制中间产物，约12.74GB；仅保留 `apps/desktop/out/` 的当前 App/DMG。数据、备份、原始验证证据和工具链保留，详情见 Spec 006 交付结果。
+- Spec 006 打包修复已独立 PASS，当时交付 DMG 159.36MB、App 368.72MB。按用户要求删除18份临时/回滚App、5个旧或重复安装包及二进制中间产物，约12.74GB；仅保留 `apps/desktop/out/` 的当前 App/DMG。数据、备份、原始验证证据和工具链保留，详情见 Spec 006 交付结果。
 
 ## 稳定产品与工程边界
 
@@ -45,7 +47,7 @@
 | Spec 文档 | 每个功能目录仅一个 spec.md；Plan 与交付结论在文内更新，过程反馈走消息，不生成独立过程文档或逐轮日志 |
 | 产品架构 | 本地单用户 Electron + 内置 Vue/Python/FastAPI + SQLite；业务与持久检查点独立文件，桌面负责可见浏览器、调度和通知；Docker/PostgreSQL仅开发、既有CI和旧数据迁移 |
 | 源码布局 | Spec 004 将 API、Web、Electron 源码统一到 `apps/api/`、`apps/web/`、`apps/desktop/`；根 Compose/scripts/tests/e2e 保留，历史 Spec 的旧路径按 Spec 004 映射阅读 |
-| 产品 Agent | 使用单一 LangGraph Workflow，不采用产品内 Multi-Agent |
+| 产品 Agent | Spec007使用一个LangGraph主Agent动态选择受控工具；Spec009通过独立聊天及加号/自然语言双入口接入，原评估工作流作为工具保留；不采用Deep Agents或产品内Multi-Agent |
 | 外部动作 | 规则内自动执行、规则外确认；薪资、面试、Offer、拒绝和个人资料始终需要用户确认 |
 | 首联顺序 | 搜索 → 岗位详情 → 详情内“立即沟通/继续沟通”弹窗 → 单次发送；回复和跟进才进入既有聊天 |
 | 发送结果 | 只允许一种提交方式和一次提交；成功需新稳定平台对象、编辑区清空并重开后持久可见；`unknown` 停止且不重试 |
@@ -59,7 +61,10 @@
 ## 事实来源
 
 - 规格总入口：`/specs/README.md`；每个功能的需求、实施要点和交付结果均在对应 `spec.md`；
-- 当前桌面、构建、迁移和验收结论：`/specs/spec-006-standalone-desktop/spec.md`，规范入口为 `scripts/spec006.py`；
+- 当前独立聊天：`/specs/spec-009-agent-chat/spec.md`；独立业务证据 `/tmp/jobpilot-spec006/spec009-acceptance2/`，最终布局及正式升级记录 `/tmp/jobpilot-spec006/spec009-responsive-acceptance/`；临时候选已清理，当前App/DMG仅保留在 `apps/desktop/out/`；
+- 当前设置导航与模型列表：`/specs/spec-008-settings-navigation/spec.md`，独立验收与本机升级证据 `/tmp/jobpilot-spec006/spec008-acceptance/`；
+- 目标Agent与模型配置基线：`/specs/spec-007-goal-driven-agent/spec.md`；独立验收证据 `/tmp/jobpilot-spec006/spec007-acceptance2/`。本机升级备份为 `~/Library/Application Support/JobPilot Companion/backups/spec007-20261117T065604Z/runtime-before`，旧配置、Session保持；临时App/DMG已清理；
+- 独立桌面基线、构建与迁移结论：`/specs/spec-006-standalone-desktop/spec.md`，规范入口为 `scripts/spec006.py`；
 - 当前产品交互：`/specs/spec-005-product-simplification/spec.md`；
 - 岗位评估与受控自动化：`/specs/spec-001-job-evaluation-mvp/spec.md`、`/specs/spec-002-controlled-recruiting-automation/spec.md`；
 - 旧 Docker 桌面与目录迁移：`/specs/spec-003-unified-desktop-experience/spec.md`、`/specs/spec-004-repository-layout/spec.md`；
