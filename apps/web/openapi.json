@@ -740,34 +740,6 @@
             "title": "Policy Version",
             "type": "integer"
           },
-          "risk_ack_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Risk Ack At"
-          },
-          "risk_ack_version": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Risk Ack Version"
-          },
-          "risk_acknowledged": {
-            "default": false,
-            "title": "Risk Acknowledged",
-            "type": "boolean"
-          },
           "run_action_limit": {
             "default": 20,
             "maximum": 20.0,
@@ -831,8 +803,6 @@
         },
         "required": [
           "id",
-          "risk_ack_at",
-          "risk_ack_version",
           "enabled",
           "emergency_stopped",
           "policy_version",
@@ -918,11 +888,6 @@
             ],
             "default": "75",
             "title": "Minimum Score"
-          },
-          "risk_acknowledged": {
-            "default": false,
-            "title": "Risk Acknowledged",
-            "type": "boolean"
           },
           "run_action_limit": {
             "default": 20,
@@ -1388,26 +1353,6 @@
         },
         "required": ["access_token", "expires_in"],
         "title": "CompanionTokenRead",
-        "type": "object"
-      },
-      "ConfirmPlan": {
-        "additionalProperties": false,
-        "properties": {
-          "risk_acknowledged": {
-            "title": "Risk Acknowledged",
-            "type": "boolean"
-          },
-          "search_authorized": {
-            "title": "Search Authorized",
-            "type": "boolean"
-          },
-          "version": {
-            "title": "Version",
-            "type": "integer"
-          }
-        },
-        "required": ["version", "search_authorized", "risk_acknowledged"],
-        "title": "ConfirmPlan",
         "type": "object"
       },
       "ConnectorEnable": {
@@ -6903,57 +6848,6 @@
           }
         },
         "summary": "Command",
-        "tags": ["goals"]
-      }
-    },
-    "/api/goals/{goal_id}/confirm": {
-      "post": {
-        "operationId": "confirm_api_goals__goal_id__confirm_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "goal_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Goal Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ConfirmPlan"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GoalRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Confirm",
         "tags": ["goals"]
       }
     },

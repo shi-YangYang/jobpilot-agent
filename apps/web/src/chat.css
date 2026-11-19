@@ -439,8 +439,7 @@
   color: var(--muted);
   font-size: 12px;
 }
-.chat-send,
-.chat-confirm {
+.chat-send {
   background: var(--brand);
   color: #fff;
   font-weight: 600;
@@ -454,13 +453,11 @@
   border-radius: 10px;
   font-size: 13px;
 }
-.chat-send:enabled:hover,
-.chat-confirm:enabled:hover {
+.chat-send:enabled:hover {
   color: #fff;
   background: var(--brand-deep);
 }
-.chat-send:disabled,
-.chat-confirm:disabled {
+.chat-send:disabled {
   color: #516b80;
   background: #e0edf7;
 }
@@ -554,7 +551,6 @@
   background: var(--sky-pale);
 }
 .chat-actions:is(
-    [data-status='awaiting_confirmation'],
     [data-status='unknown'],
     [data-status='waiting_user']
   )
@@ -582,39 +578,6 @@
 }
 .chat-actions p {
   margin: 9px 0 0;
-}
-.chat-scope {
-  margin-top: 11px;
-  padding: 9px 12px;
-  border-radius: 8px;
-  background: var(--surface);
-}
-.chat-scope dl {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 3px 12px;
-  margin: 6px 0 0;
-}
-.chat-scope dt {
-  color: var(--muted);
-}
-.chat-scope dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.chat-actions label {
-  display: flex;
-  gap: 7px;
-  align-items: baseline;
-  margin: 10px 0;
-  color: var(--ink-secondary);
-}
-.chat-actions input[type='checkbox'] {
-  margin: 0;
-  accent-color: var(--brand);
-}
-.chat-confirm {
-  padding: 5px 11px;
 }
 .chat-result-links {
   display: flex;

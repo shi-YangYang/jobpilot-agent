@@ -6,6 +6,7 @@ from fastapi import Depends
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.agent.history import displayed_bodies
 from app.agent.router import router
 from app.agent.schemas import ChatMessageRead, ChatRename, ChatWrite, GoalRead
 from app.agent.service import activate, get_goal, invalidate, read_goal
@@ -80,7 +81,11 @@ async def messages(
             .order_by(AgentMessage.sequence)
         )
     ).all()
-    return [ChatMessageRead.model_validate(row) for row in rows]
+    displayed = await displayed_bodies(session, rows)
+    result = [ChatMessageRead.model_validate(row) for row in rows]
+    for message in result:
+        message.body = displayed.get(message.id, message.body)
+    return result
 
 
 @router.post("/{goal_id}/messages", response_model=GoalRead)

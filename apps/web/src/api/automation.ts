@@ -1,8 +1,5 @@
 export interface AutomationSettings {
   id: string
-  risk_acknowledged: boolean
-  risk_ack_at: string | null
-  risk_ack_version: string | null
   enabled: boolean
   emergency_stopped: boolean
   timezone: string
@@ -197,8 +194,6 @@ export const automationApi = {
     body: Omit<
       AutomationSettings,
       | 'id'
-      | 'risk_ack_at'
-      | 'risk_ack_version'
       | 'enabled'
       | 'emergency_stopped'
       | 'policy_version'

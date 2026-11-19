@@ -11,12 +11,10 @@ const text = ref('')
 const editing = ref<string | null>(null)
 const feedback = ref('')
 const busy = ref(false)
-const risk = ref(false)
 const query = useQuery({ queryKey: ['goals'], queryFn: goalApi.list, refetchInterval: 1500 })
 const statuses: Record<string, string> = {
   ready: '准备下一步',
   thinking: '正在整理',
-  awaiting_confirmation: '请确认计划',
   waiting_user: '等待你的反馈',
   waiting_tool: '等待执行结果',
   paused: '已暂停',
@@ -86,17 +84,6 @@ function editGoal(goal: Goal) {
         </p>
       </template>
       <p v-if="goal.waiting_reason" role="status">{{ goal.waiting_reason }}</p>
-      <template v-if="goal.status === 'awaiting_confirmation'">
-        <el-checkbox v-model="risk"
-          >我确认此范围，仅授权搜索和评估；已了解平台使用风险，不授权发送消息。</el-checkbox
-        >
-        <el-button
-          :disabled="busy || !risk"
-          type="primary"
-          @click="act(() => goalApi.confirm(goal.id, goal.version))"
-          >确认计划并开始</el-button
-        >
-      </template>
       <div class="toolbar">
         <el-button
           v-if="!['paused', 'completed'].includes(goal.status)"

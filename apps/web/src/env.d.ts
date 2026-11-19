@@ -26,7 +26,6 @@ interface JobPilotDesktopState {
   bossWindowState: 'closed' | 'hidden' | 'visible' | 'login_required' | 'ready' | 'paused'
   emergencyStopped: boolean
   developerMode: boolean
-  riskConfirmed: boolean
   errorCode: string | null
   safeMessage: string | null
   availableActions: string[]

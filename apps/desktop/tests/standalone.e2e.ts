@@ -229,7 +229,7 @@ test("standalone packaged lifecycle and local data", async () => {
       forbidden_terms: [], approved: true, enabled: true,
     } })).ok()).toBeTruthy();
     expect((await api.put(origin + "/api/automation/settings", { data: {
-      risk_acknowledged: true, timezone: "Asia/Shanghai", window_start: "00:00", window_end: "23:59",
+      timezone: "Asia/Shanghai", window_start: "00:00", window_end: "23:59",
       minimum_score: 75, minimum_coverage: 0.6, daily_evaluation_limit: 50, daily_contact_limit: 20,
       daily_provider_request_limit: 200, daily_token_limit: 1000000, daily_cost_limit_usd: 10,
       run_page_limit: 5, run_job_limit: 10, run_action_limit: 20, run_duration_seconds: 1800,
@@ -473,9 +473,8 @@ test("legacy goal compatibility in chat and desktop model settings", async () =>
     const output = payload.test
       ? { ok: true }
       : {
-          action: "propose_plan",
-          summary: "合成模型根据目标提出计划",
-          scope: { keywords: ["Python"], city: "上海", excluded_companies: [] },
+          action: "wait",
+          summary: "请提供后续岗位方向",
         };
     response.setHeader("content-type", "application/json");
     response.end(
@@ -512,21 +511,13 @@ test("legacy goal compatibility in chat and desktop model settings", async () =>
       ).toBeTruthy();
       // Seed a legacy goal through its retained API, then exercise its mapped chat UI.
       const created = await page.request.post(origin + "/api/goals", {
-        data: { text: "上海 Python 岗位，合成验收目标" },
+        data: { text: "找上海 Python 岗位，合成验收目标" },
       });
       expect(created.ok()).toBe(true);
       goalId = (await created.json()).id;
       await page.goto(origin + `/chat?id=${goalId}`);
       await expect(page.getByRole("button", { name: "切换会话列表" })).toBeVisible();
       await expect(page.locator(".chat-header")).not.toContainText("示例回复");
-      await expect(
-        page.getByRole("button", { name: "确认计划并开始" }),
-      ).toBeVisible({ timeout: 20000 });
-      await page
-        .getByText("我确认此范围及平台使用风险，仅授权计划中的搜索和评估，不授权发送消息。", { exact: true })
-        .click();
-      await expect(page.getByRole("checkbox")).toBeChecked();
-      await page.getByRole("button", { name: "确认计划并开始" }).click();
       await page
         .getByRole("button", { name: "打开 BOSS", exact: true })
         .click();
@@ -547,7 +538,7 @@ test("legacy goal compatibility in chat and desktop model settings", async () =>
       )[0];
       expect(original.position_ids.length).toBeGreaterThan(0);
       expect((await page.request.post(origin + `/api/goals/${goalId}/feedback`, {
-        data: { text: "这些岗位不合适，希望平台工程方向" },
+        data: { text: "继续搜索上海平台工程岗位" },
       })).ok()).toBe(true);
       await expect
         .poll(
@@ -561,7 +552,7 @@ test("legacy goal compatibility in chat and desktop model settings", async () =>
           },
           { timeout: 15000 },
         )
-        .toEqual(["Python 后端"]);
+        .toEqual(["平台工程"]);
       await page.getByRole("button", { name: "暂停", exact: true }).click();
       await expect(
         page.getByRole("button", { name: "继续", exact: true }),
@@ -616,7 +607,7 @@ test("legacy goal compatibility in chat and desktop model settings", async () =>
       ).toBe(false);
       await page.goto(origin + `/chat?id=${goalId}`);
       await page.getByRole("button", { name: "继续", exact: true }).click();
-      await expect(page.getByText("合成模型根据目标提出计划")).toBeVisible({
+      await expect(page.getByText("请提供后续岗位方向", {exact:true}).last()).toBeVisible({
         timeout: 20000,
       });
       expect(
@@ -882,17 +873,15 @@ test("agent chat history, menus, natural language and permissions", async () => 
       await page.getByLabel("取消功能选择").click();
       await page.getByLabel("发送给求职助手").fill(`想找 Python 岗位 ${seed}`);
       await page.getByRole("button", { name: "发送 ↑" }).click();
-      await expect(page.getByText("你希望在哪个城市找岗位？也可以先聊聊求职条件。")).toBeVisible({ timeout: 15000 });
+      await expect(page.getByText("你想找的城市是？", {exact:true}).first()).toBeVisible({ timeout: 15000 });
       await page.getByLabel("发送给求职助手").fill("上海");
       await page.getByLabel("发送给求职助手").press("Enter");
-      await expect(page.getByRole("button", { name: "确认计划并开始" })).toBeVisible({ timeout: 15000 });
+      await expect(page.getByRole("button", { name: "打开 BOSS", exact:true })).toBeVisible({ timeout: 15000 });
       const goals = await (await page.request.get(origin + "/api/goals")).json(); gid = goals[0].id;
       expect(goals).toHaveLength(1);
-      await page.getByRole("checkbox").check();
-      await page.getByRole("button", { name: "确认计划并开始" }).click();
       await page.getByRole("button", { name: "打开 BOSS", exact: true }).click();
       await expect.poll(async () => (await (await page.request.get(origin + "/api/goals")).json())[0].position_ids.length, { timeout: 45000 }).toBeGreaterThan(0);
-      await expect.poll(async () => (await (await page.request.get(origin + "/api/goals")).json())[0].status, { timeout: 15000 }).toBe("waiting_user");
+      await expect.poll(async () => (await (await page.request.get(origin + "/api/goals")).json())[0].status, { timeout: 15000 }).toBe("completed");
       await page.getByLabel("选择求职功能").click();
       await page.getByRole("menuitem", { name: "查看求职进展" }).click();
       await page.getByRole("button", { name: "发送 ↑" }).click();
@@ -908,7 +897,7 @@ test("agent chat history, menus, natural language and permissions", async () => 
       await page.getByRole("menuitem", { name: "调整求职条件" }).click();
       await page.getByLabel("发送给求职助手").fill("改成北京前端岗位");
       await page.getByRole("button", { name: "发送 ↑" }).click();
-      await expect(page.getByRole("button", { name: "确认计划并开始" })).toBeVisible({ timeout: 15000 });
+      await expect(page.getByText("已记录本次要求。", {exact:true})).toBeVisible({ timeout: 15000 });
       expect((await (await page.request.get(origin + "/api/goals")).json())[0].search_authorized).toBe(false);
       await page.getByRole("button", { name: "暂停", exact: true }).click();
       await page.getByRole("button", { name: "重命名", exact: true }).click();

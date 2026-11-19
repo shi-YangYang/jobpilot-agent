@@ -42,7 +42,6 @@ export interface PairingResponse {
 export interface CompanionReadiness {
   enabled: boolean;
   emergency_stopped?: boolean;
-  risk_acknowledged?: boolean;
   configured: boolean;
   missing: string[];
   connector_state: ConnectorState;

@@ -1,63 +1,31 @@
-"""Explicit deterministic demonstration; never a substitute for a real provider."""
+"""Deterministic local provider for common job requests."""
 
 from typing import Any
 
+from app.agent.requests import requested_kind, supplies_search_detail
 from app.agent.schemas import Decision, SearchScope
+from app.agent.search_scope import SearchDetails
 
 
 def demo_decision(payload: dict[str, Any]) -> Decision:
-    if payload.get("chat_enabled"):
-        return demo_chat(payload)
-    observations = payload.get("observations", [])
-    actions = {o["action"] for o in observations}
-    if "read_profile" not in actions:
-        return Decision(action="read_profile", summary="读取已有资料与目标反馈。")
-    if not payload.get("confirmed"):
-        return Decision(
-            action="propose_plan",
-            summary="请核对岗位和城市，确认后开始搜索。",
-            scope=SearchScope(keywords=["Python"], city="上海"),
-        )
-    if "search_result" in actions:
-        evaluated = {
-            o.get("position_id") for o in observations if o["action"] == "evaluation_result"
-        }
-        candidates = [p for p in payload.get("position_ids", []) if p not in evaluated]
-        if candidates:
-            return Decision(
-                action="evaluate", position_id=candidates[0], summary="评估搜索结果。"
-            )
-        return Decision(action="complete", summary="搜索已完成，可查看岗位并补充反馈。")
-    scope = SearchScope.model_validate(payload["plan"]["scope"])
-    if payload.get("feedback"):
-        # A visible demo fixture, never represented as natural-language understanding.
-        scope.keywords = ["Python 后端"]
-    return Decision(
-        action="search",
-        scope=scope,
-        summary="按计划搜索岗位。",
-    )
-
-
-def demo_chat(payload: dict[str, Any]) -> Decision:
-    """Visible demo fixture only; production intent selection belongs to the provider."""
-    history: list[dict[str, Any]] = payload.get("conversation", [])
-    user: dict[str, Any] = next(
-        (m for m in reversed(history) if m["role"] == "user"), dict[str, Any]()
-    )
-    text = user.get("text", "")
-    intent = user.get("intent")
+    history = [m for m in payload.get("conversation", []) if m["role"] == "user"]
+    inputs = [
+        payload.get("goal", ""),
+        *(f["text"] for f in payload.get("feedback", [])),
+        *(m["text"] for m in history),
+    ]
+    user: dict[str, Any] = history[-1] if history else {}
+    text = inputs[-1]
+    intent = requested_kind(text, user.get("intent"))
     turn = [
         o
         for o in payload.get("observations", [])
         if o.get("version") == payload.get("turn_version")
     ]
-    if intent == "progress" or any(w in text for w in ["进展", "哪些", "为什么", "结果"]):
+    if intent == "progress":
         progress = next((o for o in reversed(turn) if o["action"] == "read_progress"), None)
         if progress is None:
-            return Decision(
-                action="read_progress", turn_intent="results", summary="查看当前记录。"
-            )
+            return Decision(action="read_progress", turn_intent="results", summary="查看当前记录。")
         return Decision(
             action="answer",
             turn_intent="results",
@@ -65,53 +33,47 @@ def demo_chat(payload: dict[str, Any]) -> Decision:
             reply=(
                 f"当前会话关联 **{len(progress['positions'])}** 个岗位，"
                 f"已有 {progress['conversation_count']} 段招聘者沟通、"
-                f"{progress['calendar_event_count']} 项日程。\n\n"
-                "是否适合仍需结合岗位证据与个人资料判断。"
+                f"{progress['calendar_event_count']} 项日程。"
             ),
         )
-    if intent == "analyze" or "分析" in text:
-        pid = user.get("position_id")
+    if intent == "conditions":
+        return Decision(action="answer", turn_intent="change", summary="已记录本次要求。")
+    if intent == "analyze":
+        ids = payload.get("position_ids", [])
+        pid = user.get("position_id") or next((p for p in ids if p in text), None)
+        if not pid and len(ids) == 1 and any(w in text for w in ("这", "该", "它")):
+            pid = ids[0]
         if not pid:
-            return Decision(action="answer", summary="请选择已有岗位，或先到岗位页添加岗位。")
-        if payload.get("confirmed") and payload.get("plan", {}).get("position_id") == pid:
-            if any(o["action"] == "evaluation_result" for o in payload.get("observations", [])):
-                return Decision(
-                    action="answer",
-                    summary="评估已完成，请打开岗位查看匹配、缺失、冲突和未知的证据。",
-                )
-            return Decision(
-                action="evaluate",
-                turn_intent="execute",
-                position_id=pid,
-                summary="评估所选岗位。",
-            )
+            listing = next((o for o in reversed(turn) if o["action"] == "find_positions"), None)
+            if listing is None:
+                return Decision(action="find_positions", summary="查找你提到的岗位。")
+            named = [
+                p for p in listing.get("positions", []) if p.get("title") and p["title"] in text
+            ]
+            if len(named) != 1:
+                return Decision(action="answer", summary="你想分析哪个岗位？")
+            pid = named[0]["id"]
         return Decision(
-            action="propose_plan", position_id=pid, summary="仅评估选定岗位，不搜索或发送消息。"
+            action="evaluate", turn_intent="execute", position_id=pid, summary="正在分析所选岗位。"
         )
-    joined = " ".join(m["text"] for m in history if m["role"] == "user")
-    city = next((c for c in ["北京", "上海", "深圳", "杭州", "广州"] if c in text), None)
-    city = city or next((c for c in ["北京", "上海", "深圳", "杭州", "广州"] if c in joined), None)
-    if not city:
-        return Decision(action="answer", summary="你希望在哪个城市找岗位？也可以先聊聊求职条件。")
-    if (
-        payload.get("confirmed")
-        and city == payload.get("plan", {}).get("scope", {}).get("city")
-        and intent != "conditions"
+    details = SearchDetails.from_inputs(inputs)
+    city, keyword = details.city, details.local_role()
+    if intent != "search" and not (
+        payload.get("pending_request") == "search"
+        and supplies_search_detail(text, city, [keyword] if keyword else [])
     ):
-        if any(o["action"] == "search_result" for o in payload.get("observations", [])):
-            return Decision(
-                action="answer", summary="搜索已返回，请查看下方岗位；也可以追问结果或调整条件。"
-            )
-        return Decision(
-            action="search",
-            turn_intent="execute",
-            scope=SearchScope.model_validate(payload["plan"]["scope"]),
-            summary="按确认范围找岗位。",
+        return Decision(action="answer", summary="你想了解什么岗位或求职进展？")
+    if not city or not keyword:
+        missing = (
+            "岗位方向和城市" if not city and not keyword else "城市" if not city else "岗位方向"
         )
-    keyword = "前端" if "前端" in joined else "Python"
+        return Decision(
+            action="wait", question=f"你想找的{missing}是？", summary=f"需要{missing}。"
+        )
+    scope = SearchScope(city=city, keywords=[keyword])
     return Decision(
-        action="propose_plan",
-        turn_intent="change",
-        scope=SearchScope(keywords=[keyword], city=city),
-        summary=f"在{city}寻找{keyword}岗位，请确认范围。",
+        action="search",
+        turn_intent="execute",
+        scope=scope,
+        summary=f"正在查找{city}的{keyword}岗位。",
     )

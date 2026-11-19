@@ -64,7 +64,6 @@ JD = """岗位：后端工程师
 
 def automation_settings_payload(**overrides: Any) -> dict[str, Any]:
     payload: dict[str, Any] = {
-        "risk_acknowledged": True,
         "timezone": "Asia/Shanghai",
         "window_start": "00:00",
         "window_end": "23:59",
@@ -431,7 +430,7 @@ async def test_inv_auth_requires_every_configuration_fact_and_keeps_zero_actions
     enable = await client.post("/api/automation/settings/connector", json={"enabled": True})
     assert enable.status_code == 409
     assert (
-        "risk_acknowledgement"
+        "enabled_search_task"
         in (await client.get("/api/automation/settings/readiness")).json()["missing"]
     )
     async with SessionFactory() as session:

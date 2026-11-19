@@ -9,14 +9,14 @@ import { server } from './setup'
 enableAutoUnmount(afterEach)
 
 describe('目标与模型入口', () => {
-  it('显示求职目标、确认范围、暂停和反馈', async () => {
+  it('显示求职目标、执行范围、暂停和反馈', async () => {
     server.use(
       http.get('http://localhost/api/goals', () =>
         HttpResponse.json([
           {
             id: 'synthetic',
             text: '上海岗位',
-            status: 'awaiting_confirmation',
+            status: 'waiting_tool',
             version: 1,
             plan: {
               scope: { keywords: ['Python'], city: '上海', excluded_companies: ['合成排除公司'] },
@@ -24,8 +24,8 @@ describe('目标与模型入口', () => {
             feedback: [],
             observations: [],
             position_ids: [],
-            summary: '等待确认',
-            waiting_reason: '仅授权找岗',
+            summary: '正在找岗',
+            waiting_reason: null,
             search_authorized: false,
             mode: 'demo',
           },
@@ -49,9 +49,8 @@ describe('目标与模型入口', () => {
     expect(wrapper.get('h3').text()).toBe('上海岗位')
     expect(wrapper.text()).not.toContain('示例决策')
     expect(wrapper.text()).toContain('合成排除公司')
-    expect(wrapper.text()).toContain('不授权发送消息')
-    const confirm = wrapper.findAll('button').find((button) => button.text() === '确认计划并开始')!
-    expect(confirm.attributes('disabled')).toBeDefined()
+    expect(wrapper.find('input[type="checkbox"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('确认计划并开始')
     expect(wrapper.find('input[aria-label="补充反馈"]').exists()).toBe(true)
   })
   it('密钥只接受输入，保存后清空并提示重启', async () => {

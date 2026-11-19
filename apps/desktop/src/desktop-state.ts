@@ -22,7 +22,6 @@ export interface DesktopState {
   bossWindowState: BossWindowState;
   emergencyStopped: boolean;
   developerMode: boolean;
-  riskConfirmed: boolean;
   errorCode: string | null;
   safeMessage: string | null;
   availableActions: string[];
@@ -44,7 +43,6 @@ export class DesktopStateController {
       bossWindowState: "closed",
       emergencyStopped: false,
       developerMode,
-      riskConfirmed: false,
       errorCode: null,
       safeMessage: "正在准备 JobPilot…",
       availableActions: [],

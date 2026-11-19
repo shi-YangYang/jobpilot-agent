@@ -47,7 +47,6 @@ vi.mock('../src/desktop', async () => {
     bossWindowState: 'ready',
     emergencyStopped: false,
     developerMode: false,
-    riskConfirmed: true,
     errorCode: null,
     safeMessage: null,
     availableActions: [],
@@ -64,9 +63,6 @@ vi.mock('../src/desktop', async () => {
 
 const settings = {
   id: '00000000-0000-4000-8000-000000000100',
-  risk_acknowledged: false,
-  risk_ack_at: null,
-  risk_ack_version: null,
   enabled: false,
   emergency_stopped: false,
   timezone: 'Asia/Shanghai',
@@ -119,7 +115,7 @@ async function conversationWrapper(tab = 'approvals') {
 }
 
 describe('controlled automation UI', () => {
-  it('shows the unofficial risk gate and every missing enablement fact', async () => {
+  it('shows required settings without an acknowledgement step', async () => {
     server.use(
       http.get('http://localhost/api/automation/settings', () => HttpResponse.json(settings)),
       http.get('http://localhost/api/automation/search-tasks', () =>
@@ -160,11 +156,11 @@ describe('controlled automation UI', () => {
       .find((button) => button.text() === '开始求职助手')!
       .trigger('click')
     await flushPromises()
-    expect(wrapper.text()).toContain('非官方自动化可能触发账号限制')
-    expect(wrapper.text()).toContain('风险确认')
+    expect(wrapper.text()).not.toContain('非官方自动化可能触发账号限制')
+    expect(wrapper.text()).not.toContain('风险确认')
     expect(wrapper.text()).toContain('参与找岗的条件')
     expect(wrapper.text()).toContain('已批准首条消息模板')
-    expect(wrapper.text()).toContain('本地加密密钥')
+    expect(wrapper.text()).not.toContain('本地加密密钥')
     expect(wrapper.text()).toContain('尚未开始找岗')
     expect(wrapper.text()).toContain('每日模型请求上限')
     expect(wrapper.text()).toContain('每日模型用量上限（Token）')
@@ -521,7 +517,6 @@ const searchCondition = {
 }
 const readySettings = {
   ...settings,
-  risk_acknowledged: true,
   automation_available: true,
   configured: true,
   window_start: '00:00',

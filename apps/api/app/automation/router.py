@@ -1051,7 +1051,6 @@ async def get_connector_status(
             "version": CONNECTOR_VERSION,
             "state": "disabled",
             "last_success_at": None,
-            "risk_ack_version": None,
             "compatibility_reason": None,
             "local_compatibility_override": settings.boss_connector_compatible,
         }
@@ -1061,7 +1060,6 @@ async def get_connector_status(
         "version": row.version,
         "state": row.state,
         "last_success_at": row.last_success_at,
-        "risk_ack_version": row.risk_ack_version,
         "compatibility_reason": row.compatibility_reason,
         "local_compatibility_override": settings.boss_connector_compatible,
     }
@@ -1121,7 +1119,6 @@ async def get_companion_readiness(
     return {
         "enabled": automation.enabled,
         "emergency_stopped": automation.emergency_stopped,
-        "risk_acknowledged": automation.risk_ack_at is not None,
         "configured": configured,
         "missing": missing,
         "connector_state": connector.state if connector else "disabled",

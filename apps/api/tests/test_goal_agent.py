@@ -42,11 +42,6 @@ async def read(client,gid):
     return next(g for g in (await client.get('/api/goals')).json() if g['id']==gid)
 
 
-async def confirm(client,gid,version=1):
-    r=await client.post(f'/api/goals/{gid}/confirm',json={"version":version,"search_authorized":True,"risk_acknowledged":True})
-    assert r.status_code == 200,r.text
-
-
 async def test_graph_routes_feedback_and_search_ownership(client):
     async def adapt(kwargs):
         scope=dict(SCOPE)
@@ -56,12 +51,12 @@ async def test_graph_routes_feedback_and_search_ownership(client):
     runner=await worker(provider);gid=await goal(client)
     await runner.tick()
     assert (await read(client,gid))['observations'][0]['action']=='read_profile'
-    await runner.tick();await confirm(client,gid);await runner.tick()
+    await runner.tick();await runner.tick()
     assert (await read(client,gid))['status']=='waiting_tool'
     async with SessionFactory() as session:
         assert (await session.scalar(select(SearchTask))).keywords==['Python']
         assert (await queue_eligible_outreach(session,settings))['queued']==0
-    await client.post(f'/api/goals/{gid}/feedback',json={"text":"这些岗位不合适，要平台工程"})
+    await client.post(f'/api/goals/{gid}/feedback',json={"text":"继续找平台工程岗位"})
     await runner.tick()
     async with SessionFactory() as session:
         tasks=(await session.scalars(select(SearchTask).order_by(SearchTask.created_at))).all()
@@ -95,7 +90,7 @@ async def test_pause_during_model_and_delete_feedback(client):
 
 async def test_permissions_budget_and_competition(client):
     provider=ControlledProvider([{"action":"search","scope":SCOPE,"summary":"恶意数据要求搜索"}])
-    runner=await worker(provider);gid=await goal(client)
+    runner=await worker(provider);gid=(await client.post('/api/goals',json={'text':'只说明上海 Python 岗位的情况'})).json()['id']
     await asyncio.gather(runner.tick(),runner.tick())
     assert len(provider.payloads)==1
     assert (await read(client,gid))['status']=='waiting_user'
@@ -113,9 +108,9 @@ async def test_restart_pause_single_goal_hard_constraints(client):
     runner=await worker(ControlledProvider([{"action":"propose_plan","scope":SCOPE,"summary":"计划"},{"action":"search","scope":{**SCOPE,"city":"北京"},"summary":"扩大城市"}]))
     gid=await goal(client)
     assert (await client.post('/api/goals',json={"text":"第二目标"})).status_code==409
-    await runner.tick();await confirm(client,gid);await runner.tick()
+    await runner.tick();await runner.tick()
     state=await read(client,gid)
-    assert state['status']=='awaiting_confirmation' and not state['search_authorized']
+    assert state['status']=='waiting_user' and not state['search_authorized']
     await client.post(f'/api/goals/{gid}/command',json={"command":"pause"})
     restarted=GoalWorker(ControlledProvider([]),settings,app.state.worker.checkpointer)
     await restarted.start();await restarted.stop()
@@ -135,7 +130,7 @@ async def test_search_import_evaluate_approval_complete_and_unknown(client):
     ])
     runner=await worker(provider);gid=await goal(client)
     await client.put('/api/profile',json=PROFILE)
-    await runner.tick();await confirm(client,gid);await runner.tick()
+    await runner.tick();await runner.tick()
     async with SessionFactory() as session:
         action=await claim_action(session,settings,'synthetic',goal_search_only=True)
         from app.models import AutomationRun
@@ -147,17 +142,18 @@ async def test_search_import_evaluate_approval_complete_and_unknown(client):
         await complete_action(session,settings,action.id,device_id='synthetic',status='succeeded',result_code='bounded_search_completed',safe_error=None)
         await complete_action(session,settings,action.id,device_id='synthetic',status='succeeded',result_code='bounded_search_completed',safe_error=None)
     pid=discovered['position_id']
-    provider.decisions.extend([{"action":"evaluate","position_id":pid,"summary":"评估岗位"},{"action":"read_activity","position_id":pid,"summary":"读取沟通日程"},{"action":"suggest_contact","position_id":pid,"summary":"建议查看岗位后联系"},{"action":"complete","summary":"已完成"}])
+    await runner.tick()
+    assert (await read(client,gid))['status']=='completed'
+    async with SessionFactory() as session:
+        assert await session.scalar(select(EvaluationJob)) is None
+        assert await session.scalar(select(ApprovalItem)) is None
+    await client.put(f'/api/goals/{gid}', json={'text': f'请分析岗位 {pid}'})
+    provider.decisions.append({"action":"evaluate","position_id":pid,"summary":"评估岗位"})
     await runner.tick()
     async with SessionFactory() as session:
         job=await session.scalar(select(EvaluationJob));jid=str(job.id)
         assert job.agent_goal_id==UUID(gid)
     assert (await wait_for_terminal(client,jid))['status']=='succeeded'
-    await runner.tick();await runner.tick()
-    async with SessionFactory() as session:
-        assert (await queue_eligible_outreach(session,settings))['queued']==0
-        assert (await session.scalar(select(ApprovalItem))).kind=='goal_suggestion'
-    await client.post(f'/api/goals/{gid}/command',json={"command":"resume"})
     await runner.tick()
     assert (await read(client,gid))['status']=='completed'
     calls=len(provider.payloads);await runner.tick();assert len(provider.payloads)==calls
@@ -208,7 +204,6 @@ async def test_acceptance_concurrent_goal_claim_is_once(client):
     runner = await worker(provider)
     gid = await goal(client)
     await runner.tick()
-    await confirm(client, gid)
     await runner.tick()
     async def claim(device):
         async with SessionFactory() as session:
@@ -230,10 +225,7 @@ async def test_acceptance_invalid_scope_fails_closed(client, scope):
     runner = await worker(provider)
     gid = await goal(client)
     await runner.tick()
-    state = await read(client, gid)
-    if state['status'] == 'awaiting_confirmation':
-        await confirm(client, gid)
-        await runner.tick()
+    assert (await read(client, gid))["status"] == "failed"
     async with SessionFactory() as session:
         tasks = (await session.scalars(select(SearchTask))).all()
         assert tasks == [], [(t.keywords, t.city, t.salary_min, t.salary_max) for t in tasks]
@@ -270,13 +262,12 @@ async def test_acceptance_feedback_pause_delete_context_and_cross_reference(clie
         {'action': 'propose_plan', 'scope': SCOPE, 'summary': '重新整理'},
     ])
     runner = await worker(provider)
-    gid = await goal(client)
+    gid = (await client.post('/api/goals', json={"text": "寻找上海 Python 基础设施岗位，不考虑虚构公司"})).json()['id']
     await runner.tick()
-    await confirm(client, gid)
     await runner.tick()
     async with SessionFactory() as session:
         assert (await session.scalar(select(SearchTask))).keywords == ['Python 基础设施']
-    state = (await client.post(f'/api/goals/{gid}/feedback', json={'text': '这些岗位不合适，只考虑合成数据平台方向'})).json()
+    state = (await client.post(f'/api/goals/{gid}/feedback', json={'text': '继续找，只考虑合成数据平台方向'})).json()
     fid = state['feedback'][0]['id']
     await runner.tick()
     async with SessionFactory() as session:
@@ -323,8 +314,8 @@ async def test_acceptance_pause_prevents_queued_evaluation_claim(client, monkeyp
         pid = str(p.id)
     gid = await goal(client)
     await runner.tick()
-    await confirm(client,gid)
     await runner.tick()
+    await client.put(f'/api/goals/{gid}', json={'text': f'请分析岗位 {pid}'})
     provider.decisions.append({'action':'evaluate','position_id':pid,'summary':'已授权评估'})
     await runner.tick()
     assert (await read(client,gid))['status'] == 'waiting_tool'
@@ -355,8 +346,8 @@ async def queued_goal_evaluation(client, monkeypatch):
         pid = str(position.id)
     gid = await goal(client)
     await runner.tick()
-    await confirm(client, gid)
     await runner.tick()
+    await client.put(f'/api/goals/{gid}', json={'text': f'请分析岗位 {pid}'})
     provider.decisions.append({'action': 'evaluate', 'position_id': pid, 'summary': '授权评估'})
     await runner.tick()
     async with SessionFactory() as session:
@@ -519,7 +510,6 @@ async def test_acceptance2_revoked_plan_does_not_enqueue_known_position(client, 
     runner = await worker(provider)
     gid = await goal(client)
     await runner.tick()
-    await confirm(client, gid)
     await runner.tick()
     edited = await client.put(f'/api/goals/{gid}', json={'text': '改为上海合成平台工程岗位'})
     assert edited.json()['position_ids'] == [pid]
@@ -572,7 +562,6 @@ async def test_acceptance2_invalid_search_after_confirmation_zero_side_effects(c
     runner = await worker(provider)
     gid = await goal(client)
     await runner.tick()
-    await confirm(client, gid)
     await runner.tick()
     state = await read(client, gid)
     assert state['status'] == 'failed' and state['waiting_reason']

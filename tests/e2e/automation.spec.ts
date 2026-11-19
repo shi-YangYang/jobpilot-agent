@@ -128,7 +128,6 @@ test("G4 setup creates one bounded run for the packaged Companion", async ({
     (
       await page.request.put("/api/automation/settings", {
         data: {
-          risk_acknowledged: true,
           timezone: "Asia/Shanghai",
           window_start: "00:00",
           window_end: "23:59",

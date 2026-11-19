@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Response
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agent.schemas import ConfirmPlan, FeedbackWrite, GoalCommand, GoalRead, GoalWrite
+from app.agent.schemas import FeedbackWrite, GoalCommand, GoalRead, GoalWrite
 from app.agent.service import activate, get_goal, invalidate, read_goal
 from app.core.config import Settings, get_settings
 from app.core.database import get_session
@@ -53,34 +53,6 @@ async def edit(
         False,
         "paused" if paused else "ready",
     )
-    await session.commit()
-    return read_goal(goal, settings)
-
-
-@router.post("/{goal_id}/confirm", response_model=GoalRead)
-async def confirm(
-    goal_id: UUID,
-    payload: ConfirmPlan,
-    session: AsyncSession = Depends(get_session),
-    settings: Settings = Depends(get_settings),
-) -> GoalRead:
-    goal = await get_goal(session, goal_id)
-    if goal.status != "awaiting_confirmation" or payload.version != goal.version:
-        raise AppError(409, "plan_changed", "计划已经变化，请重新查看。")
-    if not payload.search_authorized or not payload.risk_acknowledged:
-        raise AppError(422, "search_permission_required", "请确认仅找岗授权和平台使用风险。")
-    await activate(session, goal)
-    goal.search_authorized, goal.status, goal.waiting_reason = True, "ready", None
-    if goal.chat_enabled:
-        goal.observations = [
-            *goal.observations,
-            {
-                "action": "plan_confirmation",
-                "version": goal.version,
-                "source": "user",
-                "turn_intent": "execute",
-            },
-        ]
     await session.commit()
     return read_goal(goal, settings)
 

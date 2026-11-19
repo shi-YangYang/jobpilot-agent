@@ -863,23 +863,6 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/goals/{goal_id}/confirm': {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    get?: never
-    put?: never
-    /** Confirm */
-    post: operations['confirm_api_goals__goal_id__confirm_post']
-    delete?: never
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
   '/api/goals/{goal_id}/feedback': {
     parameters: {
       query?: never
@@ -1474,15 +1457,6 @@ export interface components {
       minimum_score: string
       /** Policy Version */
       policy_version: number
-      /** Risk Ack At */
-      risk_ack_at: string | null
-      /** Risk Ack Version */
-      risk_ack_version: string | null
-      /**
-       * Risk Acknowledged
-       * @default false
-       */
-      risk_acknowledged: boolean
       /**
        * Run Action Limit
        * @default 20
@@ -1555,11 +1529,6 @@ export interface components {
        * @default 75
        */
       minimum_score: number | string
-      /**
-       * Risk Acknowledged
-       * @default false
-       */
-      risk_acknowledged: boolean
       /**
        * Run Action Limit
        * @default 20
@@ -1749,15 +1718,6 @@ export interface components {
        * @constant
        */
       token_type: 'bearer'
-    }
-    /** ConfirmPlan */
-    ConfirmPlan: {
-      /** Risk Acknowledged */
-      risk_acknowledged: boolean
-      /** Search Authorized */
-      search_authorized: boolean
-      /** Version */
-      version: number
     }
     /** ConnectorEnable */
     ConnectorEnable: {
@@ -4665,41 +4625,6 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': components['schemas']['GoalCommand']
-      }
-    }
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['GoalRead']
-        }
-      }
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['HTTPValidationError']
-        }
-      }
-    }
-  }
-  confirm_api_goals__goal_id__confirm_post: {
-    parameters: {
-      query?: never
-      header?: never
-      path: {
-        goal_id: string
-      }
-      cookie?: never
-    }
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['ConfirmPlan']
       }
     }
     responses: {

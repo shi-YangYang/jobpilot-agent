@@ -6,10 +6,10 @@
 | --- | --- |
 | 最后更新 | 2026-11-19 |
 | 项目阶段 | Mac 独立桌面、目标 Agent、设置导航与独立聊天已交付 |
-| 代码状态 | Spec 001～010 均已实现。Spec 010 独立验收通过，本机 App/DMG 已更新。Git 状态以当前工作区为准。 |
+| 代码状态 | Spec 001～011 均已实现。Spec 011 独立验收通过，本机 App/DMG 已更新。Git 状态以当前工作区为准。 |
 | Git 仓库 | `origin = git@github.com:shi-YangYang/jobpilot-agent.git`，默认分支 `main` |
-| 当前 Spec | [Spec 009 独立求职聊天](../specs/spec-009-agent-chat/spec.md) |
-| 当前任务 | Web 与桌面共用天空蓝主题。用户消息采用右侧浅蓝气泡，助手回复采用左侧阅读栏，计划确认单列展示。 |
+| 当前 Spec | [Spec 011 按指令直接找岗](../specs/spec-011-remove-risk-acknowledgement/spec.md) |
+| 当前任务 | 助手在用户明确提出找岗需求时直接搜索。岗位分析按需启动，旧待确认会话等待新指令。见 [DEC-021](decisions/DEC-021-direct-job-requests.md)。 |
 | 当前协调运行时 | Codex 下的 GPT |
 | 备用协调运行时 | OpenCode 下的 DeepSeek |
 

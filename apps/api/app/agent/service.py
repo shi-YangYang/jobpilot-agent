@@ -8,7 +8,10 @@ from uuid import UUID, uuid4
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.agent.history import displayed_bodies, plan_summary
+from app.agent.requests import requested_kind, supplies_search_detail
 from app.agent.schemas import Decision, GoalRead, SearchScope
+from app.agent.search_scope import SearchDetails
 from app.automation import service as automation
 from app.core.config import Settings
 from app.core.errors import AppError
@@ -34,6 +37,9 @@ from app.providers.base import Usage
 
 def read_goal(goal: AgentGoal, settings: Settings) -> GoalRead:
     result = GoalRead.model_validate(goal)
+    if result.status == "awaiting_confirmation":
+        result.status, result.waiting_reason, result.summary = "waiting_user", None, ""
+    result.summary = plan_summary(result.summary, result.plan)
     result.mode = "demo" if settings.llm_provider == "fake" else "real"
     return result
 
@@ -162,11 +168,12 @@ async def context(session: AsyncSession, goal: AgentGoal) -> dict[str, Any]:
             .limit(40)
         )
     ).all()
+    displayed = await displayed_bodies(session, history)
     return {
         "conversation": [
             {
                 "role": m.role,
-                "text": m.body,
+                "text": displayed.get(m.id, m.body),
                 "intent": m.intent,
                 "position_id": str(m.position_id) if m.position_id else None,
             }
@@ -176,7 +183,7 @@ async def context(session: AsyncSession, goal: AgentGoal) -> dict[str, Any]:
         "turn_version": goal.version,
         "goal": goal.text,
         "plan": goal.plan,
-        "confirmed": goal.search_authorized,
+        "pending_request": goal.plan.get("pending_request"),
         "feedback": [item for item in goal.feedback if item.get("context_valid", True)],
         "observations": goal.observations[-12:],
         "position_ids": goal.position_ids,
@@ -192,9 +199,11 @@ async def execute_tool(
     decision: Decision,
 ) -> None:
     action = decision.action
+    request_text = goal.feedback[-1]["text"] if goal.feedback else goal.text
+    request = requested_kind(request_text)
+    position_request = None
     if goal.chat_enabled:
         turn = [o for o in goal.observations if o.get("version") == goal.version]
-        confirmed = any(o.get("action") == "plan_confirmation" for o in turn)
         latest = await session.scalar(
             select(AgentMessage)
             .where(
@@ -207,16 +216,23 @@ async def execute_tool(
         )
         # Explicit UI intent is a business boundary. A model classification can
         # narrow a natural-language turn, but cannot upgrade a read-only turn.
-        readonly = (latest is not None and latest.intent == "progress") or (
-            not confirmed
-            and (
-                decision.turn_intent == "results"
-                or action in {"read_progress", "read_activity"}
-                or any(
-                    o.get("turn_intent") == "results"
-                    or o.get("action") in {"read_progress", "read_activity"}
-                    for o in turn
-                )
+        request_text = latest.body if latest else ""
+        request = requested_kind(request_text, latest.intent if latest else None)
+        position_request = str(latest.position_id) if latest and latest.position_id else None
+        if (
+            request is None
+            and goal.plan.get("pending_request") == "search"
+            and decision.scope
+            and supplies_search_detail(request_text, decision.scope.city, decision.scope.keywords)
+        ):
+            request = "search"
+        readonly = request == "progress" or (
+            decision.turn_intent == "results"
+            or action in {"read_progress", "read_activity"}
+            or any(
+                o.get("turn_intent") == "results"
+                or o.get("action") in {"read_progress", "read_activity"}
+                for o in turn
             )
         )
         if readonly and (
@@ -234,25 +250,46 @@ async def execute_tool(
             raise AppError(
                 409, "chat_readonly_turn", "本轮仅查看已有信息，不会修改计划或执行新任务。"
             )
-        policy = (
-            "results"
-            if readonly
-            else "execute"
-            if confirmed
-            else next(
-                (str(o["turn_intent"]) for o in turn if "turn_intent" in o), decision.turn_intent
-            )
-        )
-        if decision.turn_intent == "change":
+        if request == "discuss" and goal.plan.get("pending_request"):
+            goal.plan = {}
+        if decision.turn_intent == "change" or request == "conditions":
             goal.plan, goal.search_authorized = {}, False
-        if action in {"search", "evaluate"} and (
-            policy != "execute" or decision.turn_intent != "execute"
-        ):
-            raise AppError(
-                409,
-                "chat_execution_not_requested",
-                "本轮未请求执行，请明确说明下一步；搜索与评估仍需确认计划。",
+        if action in {"search", "evaluate"} and decision.turn_intent != "execute":
+            raise AppError(409, "chat_execution_not_requested", "请说明本次要执行的操作。")
+    requested_tool = (
+        "analyze"
+        if action == "evaluate" or (action == "propose_plan" and decision.position_id)
+        else "search"
+    )
+    if action in {"propose_plan", "search", "evaluate"} and request != requested_tool:
+        raise AppError(409, "action_not_requested", "请说明要查找的岗位，或指定要分析的岗位。")
+    if action in {"search", "propose_plan"} and decision.scope:
+        # Only current user-supplied constraints may determine a tool request.
+        user_inputs = [
+            goal.text,
+            *(item["text"] for item in goal.feedback if item.get("context_valid", True)),
+        ]
+        if goal.chat_enabled:
+            user_inputs.extend(
+                (
+                    await session.scalars(
+                        select(AgentMessage.body)
+                        .where(
+                            AgentMessage.goal_id == goal.id,
+                            AgentMessage.role == "user",
+                            AgentMessage.context_valid.is_(True),
+                        )
+                        .order_by(AgentMessage.sequence)
+                    )
+                ).all()
             )
+        details = SearchDetails.from_inputs(user_inputs, decision.scope)
+        if (
+            details.city != decision.scope.city
+            and decision.scope.city not in details.excluded_terms
+        ):
+            raise AppError(409, "scope_city_missing", "你希望在哪个城市找岗位？")
+        decision = decision.model_copy(update={"scope": details.scope(decision.scope.keywords)})
     signature = hashlib.sha256(decision.model_dump_json(exclude={"summary"}).encode()).hexdigest()
     repeated = await session.scalar(
         select(AgentOperation.id).where(
@@ -279,9 +316,9 @@ async def execute_tool(
     goal.waiting_reason = None
     goal.status = "ready"
     if action == "answer":
-        goal.status = (
-            "awaiting_confirmation" if goal.plan and not goal.search_authorized else "waiting_user"
-        )
+        goal.status = "waiting_user"
+        if request == "search":
+            goal.plan = {**goal.plan, "pending_request": "search"}
         goal.active_slot = None
     elif action == "read_progress":
         positions = (
@@ -327,32 +364,15 @@ async def execute_tool(
         # happens only for the next model request.
         observation["available"] = profile is not None
     elif action == "propose_plan":
-        if decision.position_id is not None:
-            if str(decision.position_id) not in goal.position_ids:
-                raise AppError(422, "position_outside_goal", "请先选择已有岗位。")
-            goal.plan = {
-                "position_id": str(decision.position_id),
-                "summary": decision.summary,
-                "version": goal.version,
-            }
-            goal.search_authorized = False
-            goal.status, goal.waiting_reason = (
-                "awaiting_confirmation",
-                "请确认仅评估所选岗位，不会搜索或发送消息。",
-            )
-        elif decision.scope is None:
+        # Older providers may stage the scope first; the next tool runs automatically.
+        if decision.position_id and str(decision.position_id) in goal.position_ids:
+            goal.plan = {"position_id": str(decision.position_id), "version": goal.version}
+        elif decision.scope:
+            goal.plan = {"scope": decision.scope.model_dump(), "version": goal.version}
+        else:
+            goal.plan = {"pending_request": request}
             goal.status = "waiting_user"
             goal.waiting_reason = decision.question or "请补充目标岗位和城市。"
-        else:
-            goal.plan = {
-                "scope": decision.scope.model_dump(),
-                "summary": decision.summary,
-                "source": "model_suggestion",
-                "version": goal.version,
-            }
-            goal.search_authorized = False
-            goal.status = "awaiting_confirmation"
-            goal.waiting_reason = "请确认搜索范围；仅授权找岗，不会发送消息。"
     elif action == "find_positions":
         positions = (
             await session.scalars(select(Position).order_by(Position.created_at.desc()).limit(30))
@@ -365,54 +385,52 @@ async def execute_tool(
             for p in positions
         ]
     elif action == "search":
-        if not goal.search_authorized or not goal.plan.get("scope"):
-            raise AppError(409, "goal_not_authorized", "请先确认搜索计划。")
-        scope = decision.scope or SearchScope.model_validate(goal.plan["scope"])
-        approved = SearchScope.model_validate(goal.plan["scope"])
-        if scope.model_dump(exclude={"keywords"}) != approved.model_dump(exclude={"keywords"}):
-            goal.plan = {
-                "scope": scope.model_dump(),
-                "summary": decision.summary,
-                "source": "model_suggestion",
-                "version": goal.version,
-            }
-            goal.search_authorized = False
-            goal.status = "awaiting_confirmation"
-            goal.waiting_reason = "搜索条件发生变化，请重新确认。"
-        else:
-            config = await automation.get_or_create_settings(session)
-            if config.emergency_stopped or not goal_window_allowed(config):
-                raise AppError(
-                    409, "outside_allowed_window", "当前不在允许时段内，请检查助手设置。"
-                )
-            await automation.require_unknown_results_reviewed(session)
-            task = SearchTask(
-                name="目标搜索", agent_goal_id=goal.id, enabled=True, **scope.model_dump()
-            )
-            session.add(task)
-            await session.flush()
-            run = AutomationRun(
-                kind="goal",
-                agent_goal_id=goal.id,
-                search_task_id=task.id,
-                date_bucket=automation.local_day_bounds(config.timezone)[2],
-                status="planned",
-                counts={"discovered": 0, "evaluated": 0, "contacted": 0},
-                budget_snapshot={
-                    **automation.budget_snapshot(config),
-                    "goal_version": goal.version,
-                },
-            )
-            session.add(run)
-            await session.flush()
-            command = await automation.queue_search_action(session, settings, config, task, run)
-            op.reference = str(command.id)
-            goal.pending_ref = f"search:{command.id}"
-            goal.status = "waiting_tool"
-            goal.waiting_reason = "等待桌面 BOSS 搜索，请打开 BOSS 工作区并登录。"
-            observation.update(
-                {"status": "requested", "scope": scope.model_dump(), "run_id": str(run.id)}
-            )
+        scope = decision.scope
+        if scope is None:
+            if not goal.plan.get("scope") or goal.plan.get("version") != goal.version:
+                raise AppError(422, "scope_missing", "请补充目标岗位和城市。")
+            scope = SearchScope.model_validate(goal.plan["scope"])
+        previous = goal.plan.get("scope")
+        if (
+            previous
+            and goal.plan.get("version") == goal.version
+            and scope.model_dump(exclude={"keywords"})
+            != SearchScope.model_validate(previous).model_dump(exclude={"keywords"})
+        ):
+            raise AppError(409, "scope_changed", "本次搜索条件发生了变化，请说明新的搜索范围。")
+        goal.plan = {"scope": scope.model_dump(), "version": goal.version}
+        goal.search_authorized = True
+        config = await automation.get_or_create_settings(session)
+        if config.emergency_stopped or not goal_window_allowed(config):
+            raise AppError(409, "outside_allowed_window", "当前不在允许时段内，请检查助手设置。")
+        await automation.require_unknown_results_reviewed(session)
+        task = SearchTask(
+            name="目标搜索", agent_goal_id=goal.id, enabled=True, **scope.model_dump()
+        )
+        session.add(task)
+        await session.flush()
+        run = AutomationRun(
+            kind="goal",
+            agent_goal_id=goal.id,
+            search_task_id=task.id,
+            date_bucket=automation.local_day_bounds(config.timezone)[2],
+            status="planned",
+            counts={"discovered": 0, "evaluated": 0, "contacted": 0},
+            budget_snapshot={
+                **automation.budget_snapshot(config),
+                "goal_version": goal.version,
+            },
+        )
+        session.add(run)
+        await session.flush()
+        command = await automation.queue_search_action(session, settings, config, task, run)
+        op.reference = str(command.id)
+        goal.pending_ref = f"search:{command.id}"
+        goal.status = "waiting_tool"
+        goal.waiting_reason = "等待桌面 BOSS 搜索，请打开 BOSS 工作区并登录。"
+        observation.update(
+            {"status": "requested", "scope": scope.model_dump(), "run_id": str(run.id)}
+        )
     elif action in {
         "evaluate",
         "read_activity",
@@ -427,12 +445,25 @@ async def execute_tool(
             raise AppError(404, "position_not_found", "岗位已删除。")
         observation["position_id"] = str(position.id)
         if action == "evaluate":
-            if not goal.search_authorized or not (
-                goal.plan.get("scope") or goal.plan.get("position_id") == str(decision.position_id)
-            ):
-                raise AppError(409, "goal_not_authorized", "请先确认搜索和评估计划。")
+            target = str(decision.position_id)
+            if position_request:
+                identified = position_request == target
+            else:
+                identified = (
+                    target in request_text
+                    or bool(position.title and position.title in request_text)
+                    or (
+                        goal.position_ids == [target]
+                        and any(word in request_text for word in ("这", "该", "它"))
+                    )
+                )
+            if not identified:
+                raise AppError(409, "position_unspecified", "请指定要分析的岗位。")
+            goal.plan = {"position_id": target, "version": goal.version}
+            goal.search_authorized = True
             profile = await session.scalar(select(UserProfile))
             if profile is None:
+                goal.search_authorized = False
                 goal.status, goal.waiting_reason = (
                     "waiting_user",
                     "评估需要个人资料，请先补充资料。",
@@ -515,6 +546,8 @@ async def execute_tool(
             )
     elif action == "wait":
         goal.status, goal.waiting_reason = "waiting_user", decision.question or decision.summary
+        if request == "search":
+            goal.plan = {**goal.plan, "pending_request": "search"}
     elif action == "complete":
         goal.status, goal.active_slot = "completed", None
     if goal.chat_enabled:
@@ -560,7 +593,20 @@ async def refresh_wait(session: AsyncSession, goal: AgentGoal) -> None:
                 *goal.observations[-19:],
                 {"action": "search_result", "source": "external", "position_ids": ids},
             ]
-            goal.status = "ready"
+            goal.status, goal.active_slot, goal.waiting_reason = "completed", None, None
+            goal.summary = (
+                f"本次找到 {len(set(ids))} 个岗位。" if ids else "本次未找到符合条件的岗位。"
+            )
+            if goal.chat_enabled:
+                from app.agent.chat import append_message
+
+                await append_message(
+                    session,
+                    goal,
+                    key=f"search-result:{reference}",
+                    role="assistant",
+                    body=goal.summary,
+                )
     else:
         job = await session.get(EvaluationJob, UUID(reference))
         if job is None or job.status in {"queued", "running"}:
@@ -582,7 +628,21 @@ async def refresh_wait(session: AsyncSession, goal: AgentGoal) -> None:
                 "score": float(result.total_score) if result else None,
             },
         ]
-        goal.status = "ready" if job.status == "succeeded" else "waiting_user"
+        goal.status = "completed" if job.status == "succeeded" else "waiting_user"
+        goal.active_slot = None
+        if job.status == "succeeded":
+            goal.waiting_reason = None
+            goal.summary = "岗位分析已完成。"
+            if goal.chat_enabled:
+                from app.agent.chat import append_message
+
+                await append_message(
+                    session,
+                    goal,
+                    key=f"analysis-result:{reference}",
+                    role="assistant",
+                    body=f"[查看岗位分析](/positions/{job.position_id})",
+                )
         if job.status != "succeeded":
             goal.waiting_reason = "岗位评估未完成，请查看岗位中的失败原因。"
     goal.pending_ref = None

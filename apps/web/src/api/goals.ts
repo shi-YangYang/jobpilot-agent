@@ -53,13 +53,6 @@ export const goalApi = {
         body: { command },
       }),
     ),
-  confirm: async (id: string, version: number) =>
-    unwrap(
-      await client.POST('/api/goals/{goal_id}/confirm', {
-        params: { path: { goal_id: id } },
-        body: { version, search_authorized: true, risk_acknowledged: true },
-      }),
-    ),
   feedback: async (id: string, text: string) =>
     unwrap(
       await client.POST('/api/goals/{goal_id}/feedback', {

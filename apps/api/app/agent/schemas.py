@@ -64,12 +64,6 @@ class FeedbackWrite(StrictModel):
     position_id: UUID | None = None
 
 
-class ConfirmPlan(StrictModel):
-    version: int
-    search_authorized: bool
-    risk_acknowledged: bool
-
-
 class GoalCommand(StrictModel):
     command: Literal["pause", "resume", "complete"]
 

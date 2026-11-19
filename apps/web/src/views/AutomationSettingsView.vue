@@ -93,7 +93,6 @@ const connectorStatus = ref<Record<string, unknown>>({})
 const desktop = useDesktop()
 
 const form = reactive({
-  risk_acknowledged: false,
   timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Shanghai',
   window_start: '09:00',
   window_end: '18:00',
@@ -122,7 +121,6 @@ const taskDraft = reactive({
 })
 const missing = computed(() => {
   const values: string[] = []
-  if (!form.risk_acknowledged) values.push('风险确认')
   if (!form.window_start || !form.window_end) values.push('允许运行时段')
   if (!tasks.value.some((task) => task.enabled) && !splitList(taskDraft.keywords).length)
     values.push('参与找岗的条件')
@@ -134,7 +132,6 @@ const missing = computed(() => {
 function fillSettings(value: AutomationSettings) {
   settings.value = value
   Object.assign(form, {
-    risk_acknowledged: value.risk_acknowledged,
     timezone: value.timezone,
     window_start: value.window_start ?? '',
     window_end: value.window_end ?? '',
@@ -612,15 +609,6 @@ onUnmounted(() => {
     <el-card id="assistant-policy">
       <template #header><strong>运行安排</strong></template>
       <el-form :disabled="busy" label-position="top" class="settings-grid">
-        <el-form-item
-          v-if="startRequested && !settings?.risk_acknowledged"
-          class="wide"
-          label="首次授权确认"
-        >
-          <el-checkbox v-model="form.risk_acknowledged">
-            我理解非官方自动化可能触发账号限制或风控；薪资、面试、Offer、拒绝及个人资料需逐次确认
-          </el-checkbox>
-        </el-form-item>
         <h3 class="settings-section-heading">运行时段</h3>
 
         <el-form-item label="运行开始"

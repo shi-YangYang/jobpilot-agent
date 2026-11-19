@@ -1487,7 +1487,6 @@ async function openBossWorkspace(): Promise<void> {
   }
   const readiness = await client.readiness();
   desktopState.update({
-    riskConfirmed: !readiness.missing.includes("risk_acknowledgement"),
     emergencyStopped: Boolean(readiness.emergency_stopped),
   });
   if (
@@ -1696,7 +1695,6 @@ async function heartbeatTick(): Promise<void> {
       desktopConnected: true,
       connectorState,
       emergencyStopped: Boolean(currentReadiness.emergency_stopped),
-      riskConfirmed: Boolean(currentReadiness.risk_acknowledged),
       safeMessage: null,
       availableActions: [],
       bossWindowState:
@@ -1969,7 +1967,6 @@ async function initializeDesktopRuntimeOnce(): Promise<void> {
           desktopState.update({
             connectorState,
             emergencyStopped: Boolean(readiness.emergency_stopped),
-            riskConfirmed: Boolean(readiness.risk_acknowledged),
           });
         },
         acceptProvisioned: (value) => {

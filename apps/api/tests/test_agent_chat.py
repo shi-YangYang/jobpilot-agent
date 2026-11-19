@@ -7,7 +7,7 @@ from sqlalchemy import select, text
 
 from app.core.database import SessionFactory
 from app.models import AgentGoal, AgentMessage, AgentOperation, SearchTask
-from test_goal_agent import ControlledProvider, worker, read, SCOPE, confirm
+from test_goal_agent import ControlledProvider, worker, read, SCOPE
 
 pytestmark = pytest.mark.anyio
 
@@ -28,7 +28,7 @@ async def test_chat_multiturn_idempotency_storage_and_results(client):
     provider = ControlledProvider(
         [
             {"action": "answer", "summary": "请说明城市"},
-            {"action": "propose_plan", "scope": SCOPE, "summary": "确认计划"},
+            {"action": "answer", "summary": "已记录城市"},
             {"action": "answer", "turn_intent": "results", "summary": "尚无岗位记录"},
         ]
     )
@@ -36,7 +36,7 @@ async def test_chat_multiturn_idempotency_storage_and_results(client):
     gid = await conversation(client)
     other = await conversation(client)
     assert (await read(client, other))["status"] == "paused"
-    body = {"request_id": str(uuid4()), "text": "合成隐私条件 Python 求职"}
+    body = {"request_id": str(uuid4()), "text": "想找合成隐私条件 Python 岗位"}
     responses = await asyncio.gather(
         *[client.post(f"/api/goals/{gid}/messages", json=body) for _ in range(2)]
     )
@@ -44,7 +44,6 @@ async def test_chat_multiturn_idempotency_storage_and_results(client):
     await runner.tick()
     assert (await send(client, gid, "上海")).status_code == 200
     await runner.tick()
-    await confirm(client, gid, (await read(client, gid))["version"])
     await client.post(f"/api/goals/{gid}/command", json={"command": "pause"})
     assert (await send(client, gid, "当前有哪些成果？", intent="progress")).status_code == 200
     await runner.tick()
@@ -53,7 +52,7 @@ async def test_chat_multiturn_idempotency_storage_and_results(client):
     assert [m["sequence"] for m in history] == list(range(1, 7))
     assert [m["role"] for m in history] == ["user", "assistant"] * 3
     assert provider.payloads[1]["conversation"][0]["text"] == body["text"]
-    assert (await read(client, gid))["search_authorized"] is True
+    assert (await read(client, gid))["search_authorized"] is False
     assert (await client.get(f"/api/goals/{other}/messages")).json() == []
     async with SessionFactory() as session:
         assert await session.scalar(select(SearchTask)) is None
@@ -272,7 +271,6 @@ async def test_acceptance_explicit_progress_cannot_mutate_plan_or_search(client,
     gid = await conversation(client)
     await send(client, gid, "找上海 Python 岗位")
     await runner.tick()
-    await confirm(client, gid, (await read(client, gid))["version"])
     await runner.tick()
     original_plan = (await read(client, gid))["plan"]
     await send(client, gid, "仅查看已有进展，不要搜索，也不要重新制定计划", intent="progress")
@@ -280,7 +278,7 @@ async def test_acceptance_explicit_progress_cannot_mutate_plan_or_search(client,
     state = await read(client, gid)
     async with SessionFactory() as session:
         searches = list((await session.scalars(select(SearchTask))).all())
-    assert not searches and state["search_authorized"] and state["plan"] == original_plan, {
+    assert not searches and not state["search_authorized"] and state["plan"] == original_plan, {
         "search_count": len(searches), "goal": state,
     }
 
@@ -335,8 +333,7 @@ async def test_acceptance_existing_position_analysis_uses_owned_evaluation(clien
     assert (await send(client, gid, "分析这份已有岗位", intent='analyze', position_id=pid)).status_code == 200
     await runner.tick()
     state = await read(client, gid)
-    assert state['status'] == 'awaiting_confirmation' and not state['search_authorized']
-    await confirm(client, gid, state['version'])
+    assert state['status'] == 'ready' and not state['search_authorized']
     await runner.tick()
     async with SessionFactory() as session:
         job = await session.scalar(select(EvaluationJob))
@@ -481,3 +478,102 @@ async def test_acceptance2_read_activity_cannot_upgrade_or_replace_approved_plan
     async with SessionFactory() as session:
         for model in (SearchTask, EvaluationJob, ApprovalItem, AutomationAction):
             assert await session.scalar(select(model)) is None
+
+
+@pytest.mark.parametrize(("message", "city", "expected"), [
+    ("给我列出上海的 SRE 职位", "上海", True),
+    ("帮我找上海的 SRE 岗位，不用评估", "上海", True),
+    ("之前说上海，这次帮我找北京的 SRE 岗位", "上海", False),
+    ("刚才搜到了哪些上海的 SRE 岗位？", "上海", False),
+    ("不要搜索上海的 SRE 岗位", "上海", False),
+    ("如何找上海的 SRE 岗位？", "上海", False),
+    ("把偏好改成上海的 SRE 岗位", "上海", False),
+    ("帮我找上海的工作", "上海", False),
+    ("上海 SRE 岗位好找吗？", "上海", False),
+    ("帮我找上海 SRE 岗位。算了，先不要执行。", "上海", False),
+    ("取消搜索上海的 SRE 岗位", "上海", False),
+    ("能帮我找上海 SRE 岗位吗？", "上海", True),
+])
+async def test_direct_request_controls_search_even_when_model_requests_execution(
+    client, message, city, expected
+):
+    from app.models import AutomationAction, EvaluationJob
+    decision = {"action": "search", "scope": {"keywords":["SRE"],"city":city},
+                "turn_intent":"execute","summary":"尝试搜索"}
+    runner = await worker(ControlledProvider([decision]))
+    gid = await conversation(client)
+    response = await send(client, gid, message)
+    assert response.status_code == 200
+    await runner.tick()
+    async with SessionFactory() as session:
+        actions = (await session.scalars(select(AutomationAction))).all()
+        assert [a.kind for a in actions] == (["open_search"] if expected else [])
+        assert await session.scalar(select(EvaluationJob)) is None
+
+
+@pytest.mark.parametrize("local", [True, False])
+async def test_search_task_uses_the_user_salary_and_exclusions(client, local):
+    from app.providers.fake import FakeProvider
+    # The provider uses the city the user explicitly excluded and omits both filters.
+    proposed = {"action": "search", "scope": {"keywords": ["后端"], "city": "北京"},
+                "turn_intent": "execute", "summary": "搜索岗位"}
+    runner = await worker(FakeProvider() if local else ControlledProvider([proposed]))
+    gid = await conversation(client)
+    await send(client, gid, "找上海后端岗位，薪资 25–35K，不考虑北京，不考虑外包")
+    await runner.tick()
+    async with SessionFactory() as session:
+        task = await session.scalar(select(SearchTask))
+        assert (task.city, task.salary_min, task.salary_max, task.excluded_companies) == (
+            "上海", 25000, 35000, ["外包"]
+        )
+
+
+async def test_mixed_search_keyword_requires_evidence_for_all_parts(client):
+    proposed = {"action": "search", "scope": {"keywords": ["后端 销售"], "city": "上海"},
+                "turn_intent": "execute", "summary": "搜索岗位"}
+    runner = await worker(ControlledProvider([proposed]))
+    gid = await conversation(client)
+    await send(client, gid, "找上海后端岗位")
+    await runner.tick()
+    async with SessionFactory() as session:
+        assert await session.scalar(select(SearchTask)) is None
+
+
+async def test_clarification_runs_once_without_confirmation(client):
+    from app.models import AutomationAction
+    from app.providers.fake import FakeProvider
+    runner = await worker(FakeProvider())
+    gid = await conversation(client)
+    await send(client, gid, "帮我找 SRE 岗位")
+    await runner.tick()
+    assert (await read(client, gid))['status'] == 'waiting_user'
+    body = {"request_id": str(uuid4()), "text":"上海，最好浦东"}
+    url = f"/api/goals/{gid}/messages"
+    assert (await client.post(url, json=body)).status_code == 200
+    await runner.tick()
+    assert (await client.post(url, json=body)).status_code == 200
+    await runner.tick()
+    async with SessionFactory() as session:
+        actions = (await session.scalars(select(AutomationAction))).all()
+        task = await session.scalar(select(SearchTask))
+        assert task.city == "上海" and task.keywords == ["SRE"]
+        assert [a.kind for a in actions] == ["open_search"]
+
+async def test_legacy_plan_prompt_only_changed_for_its_recorded_operation(client):
+    from app.agent.chat import append_message
+    gid = await conversation(client)
+    label = "在上海寻找Python岗位，请确认范围。"
+    async with SessionFactory() as session:
+        goal = await session.get(AgentGoal, UUID(gid))
+        op = AgentOperation(goal_id=goal.id, version=1, sequence=1, action="propose_plan",
+                            request={"scope": SCOPE}, status="done")
+        session.add(op)
+        await session.flush()
+        await append_message(session, goal, key=f"operation:{op.id}", role="assistant", body=label)
+        await append_message(session, goal, key=str(uuid4()), role="user", body=label)
+        await session.commit()
+    result = (await client.get(f"/api/goals/{gid}/messages")).json()
+    assert [m["body"] for m in result] == ["在上海寻找Python岗位。", label]
+    async with SessionFactory() as session:
+        saved = (await session.scalars(select(AgentMessage.body))).all()
+        assert saved == [label, label]

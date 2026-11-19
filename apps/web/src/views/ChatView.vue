@@ -145,7 +145,7 @@ async function send(intent: Intent | null, position: string | null) {
 async function forget(message: string) {
   try {
     await ElMessageBox.confirm(
-      '此前对话中的条件和回复将不再用于后续回答，计划需要重新确认。聊天记录会保留，请重新说明要保留的条件。',
+      '此前对话中的条件和回复将不再用于后续回答，聊天记录会保留，请重新说明要保留的条件。',
       '忘记此前条件',
       { type: 'warning' },
     )
@@ -312,7 +312,6 @@ async function remove() {
           :goal="goal"
           :busy="busy"
           @command="(cmd) => act(() => goalApi.command(selected, cmd))"
-          @confirm="act(() => goalApi.confirm(selected, goal!.version))"
         />
       </div>
       <div class="chat-input-area" :class="{ 'is-empty': !selected }">
@@ -329,7 +328,7 @@ async function remove() {
           :positions="positions.data.value?.items ?? []"
           @send="send"
         />
-        <p class="chat-footnote">消息不会授予对外发送权限。Enter 发送，Shift+Enter 换行。</p>
+        <p class="chat-footnote">Enter 发送，Shift+Enter 换行。</p>
       </div>
     </div>
   </section>

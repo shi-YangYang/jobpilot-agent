@@ -284,7 +284,10 @@ async def load_payload(payload: dict[str, Any], url: str, checkpoint_url: str) -
                         row.setdefault("title", "")
                         row.setdefault("message_sequence", 0)
                         row.setdefault("chat_enabled", False)
+                    if table.name in {"automation_settings", "connector_status"}:
+                        row.pop("risk_ack_version", None)
                     if table.name == "automation_settings":
+                        row.pop("risk_ack_at", None)
                         row.pop("encryption_key_fingerprint", None)
                         row["enabled"] = False
                         row["emergency_stopped"] = True

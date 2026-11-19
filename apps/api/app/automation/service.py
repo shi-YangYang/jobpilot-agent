@@ -60,16 +60,15 @@ from app.models import (
 )
 from app.providers.base import LLMProvider, ProviderFailure, Usage
 
-RISK_ACK_VERSION = "boss-risk-v2026.08"
 CONNECTOR_VERSION = "boss-web-v2026.08"
 HIGH_RISK_ACTIONS = {
-    "send_attachment",
-    "confirm_interview",
-    "change_interview",
-    "cancel_interview",
-    "reject",
-    "offer",
-    "onboarding",
+    "send_attachment": "请核对待发送的附件",
+    "confirm_interview": "请核对面试安排",
+    "change_interview": "请核对面试改期安排",
+    "cancel_interview": "请核对要取消的面试",
+    "reject": "请核对要发送的婉拒回复",
+    "offer": "请核对录用意向回复",
+    "onboarding": "请核对入职安排",
 }
 CONTACT_ACTIONS = {"send_outreach", "send_reply", "send_follow_up"}
 LOW_RISK_INTENTS = {
@@ -146,8 +145,6 @@ async def readiness(
     missing: list[str] = []
     if not settings.boss_connector_compatible:
         missing.append("connector_compatible")
-    if row.risk_ack_at is None or row.risk_ack_version != RISK_ACK_VERSION:
-        missing.append("risk_acknowledgement")
     if not row.window_start or not row.window_end:
         missing.append("allowed_window")
     enabled_searches = await session.scalar(
@@ -183,9 +180,6 @@ async def settings_read(
     configured, _ = await readiness(session, settings, row)
     return AutomationSettingsRead(
         id=row.id,
-        risk_acknowledged=row.risk_ack_at is not None,
-        risk_ack_at=row.risk_ack_at,
-        risk_ack_version=row.risk_ack_version,
         enabled=row.enabled,
         emergency_stopped=row.emergency_stopped,
         timezone=row.timezone,
@@ -318,17 +312,9 @@ async def update_settings(
     row = await lock_automation_settings(session)
     if row is None:
         row = await get_or_create_settings(session)
-    values = payload.model_dump(exclude={"risk_acknowledged"})
+    values = payload.model_dump()
     for name, value in values.items():
         setattr(row, name, value)
-    if payload.risk_acknowledged:
-        if row.risk_ack_version != RISK_ACK_VERSION:
-            row.risk_ack_at = now_utc()
-            row.risk_ack_version = RISK_ACK_VERSION
-    else:
-        row.risk_ack_at = None
-        row.risk_ack_version = None
-        row.enabled = False
     row.policy_version += 1
     result = await settings_read(session, settings, row)
     await session.commit()
@@ -354,7 +340,7 @@ async def set_connector_enabled(
             raise AppError(
                 409,
                 "automation_not_configured",
-                "启用前必须完成风险确认、搜索任务、时段、预算和消息模板配置。",
+                "启用前必须完成搜索任务、时段、预算和消息模板配置。",
                 field_errors=[],
             )
         row.emergency_stopped = False
@@ -364,7 +350,6 @@ async def set_connector_enabled(
     )
     if connector is not None:
         connector.state = "ready" if enabled else "disabled"
-        connector.risk_ack_version = row.risk_ack_version
     row.policy_version += 1
     result = await settings_read(session, settings, row)
     await session.commit()
@@ -520,7 +505,6 @@ def policy_snapshot(row: AutomationSettings) -> dict[str, Any]:
         "run_job_limit": row.run_job_limit,
         "run_action_limit": row.run_action_limit,
         "run_duration_seconds": row.run_duration_seconds,
-        "risk_ack_version": row.risk_ack_version,
     }
 
 
@@ -1547,7 +1531,7 @@ async def queue_action(
                 f"向 {payload.target_company_name} · {payload.target_position_title} "
                 f"发送 {attachment_name}"
                 if payload.attachment
-                else "高风险外部操作需要逐次确认。"
+                else HIGH_RISK_ACTIONS[payload.kind]
             ),
             payload=payload.model_dump(mode="json"),
             position_id=payload.position_id,
@@ -2756,7 +2740,7 @@ async def sync_message(
         elif intent.sensitive_categories or intent.intent in HIGH_RISK_INTENTS:
             await escalate(
                 f"inbound_{intent.intent}",
-                "招聘者问题包含高风险或混合敏感内容，需要人工确认后回复。",
+                "请查看招聘者的问题并决定如何回复。",
                 count_failure=intent.intent == "unknown",
             )
         elif intent.confidence < Decimal("0.80"):
@@ -2776,7 +2760,7 @@ async def sync_message(
             if template is None:
                 await escalate(
                     "low_risk_reply_blocked",
-                    "缺少已批准的低风险回复模板，需要人工处理。",
+                    "尚未设置可用的回复模板，请查看这条消息。",
                     count_failure=True,
                 )
             else:
@@ -2813,7 +2797,7 @@ async def sync_message(
         else:
             await escalate(
                 "low_risk_reply_blocked",
-                "低风险意图缺少可验证回复，需要人工处理。",
+                "未能生成合适的回复，请查看这条消息。",
                 count_failure=True,
             )
     await session.commit()

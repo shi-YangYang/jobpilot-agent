@@ -14,7 +14,6 @@ class AutomationModel(BaseModel):
 
 
 class AutomationSettingsWrite(AutomationModel):
-    risk_acknowledged: bool = False
     timezone: str = "Asia/Shanghai"
     window_start: str | None = None
     window_end: str | None = None
@@ -55,8 +54,6 @@ class AutomationSettingsWrite(AutomationModel):
 
 class AutomationSettingsRead(AutomationSettingsWrite):
     id: UUID
-    risk_ack_at: datetime | None
-    risk_ack_version: str | None
     enabled: bool
     emergency_stopped: bool
     policy_version: int

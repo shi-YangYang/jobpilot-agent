@@ -180,8 +180,6 @@ class AutomationSettings(Base):
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     singleton_key: Mapped[str] = mapped_column(String(32), unique=True, default="local")
-    risk_ack_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
-    risk_ack_version: Mapped[str | None] = mapped_column(String(40), nullable=True)
     enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     emergency_stopped: Mapped[bool] = mapped_column(Boolean, default=False)
     timezone: Mapped[str] = mapped_column(String(80), default="Asia/Shanghai")
@@ -487,7 +485,6 @@ class ConnectorStatus(Base):
     version: Mapped[str] = mapped_column(String(40))
     state: Mapped[str] = mapped_column(String(40), default="disabled")
     last_success_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
-    risk_ack_version: Mapped[str | None] = mapped_column(String(40), nullable=True)
     compatibility_reason: Mapped[str | None] = mapped_column(String(240), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now, onupdate=utc_now)
 

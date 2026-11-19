@@ -53,7 +53,6 @@ interface DesktopStateSnapshot {
   bossWindowState: string;
   emergencyStopped: boolean;
   developerMode: boolean;
-  riskConfirmed: boolean;
   errorCode: string | null;
 }
 
@@ -275,7 +274,6 @@ async function setupSyntheticAutomation(
     (
       await api.put("/api/automation/settings", {
         data: {
-          risk_acknowledged: true,
           timezone: "Asia/Shanghai",
           window_start: "00:00",
           window_end: "23:59",
@@ -490,7 +488,6 @@ test("packaged desktop proves the complete isolated Spec 003 experience", async 
           phase: "ready",
           desktopConnected: true,
           developerMode: false,
-          riskConfirmed: false,
         });
         await main.getByRole("button", { name: "稍后继续" }).click();
         await expect(
@@ -528,7 +525,6 @@ test("packaged desktop proves the complete isolated Spec 003 experience", async 
           await createSyntheticRun(api, taskId);
           await expect
             .poll(() => state(main), { timeout: 10_000 })
-            .toMatchObject({ riskConfirmed: true });
 
           const expectedRoutes = [
             ["岗位", "/"],
