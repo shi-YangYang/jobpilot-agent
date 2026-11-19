@@ -1,24 +1,20 @@
 from __future__ import annotations
 
-import base64
 import hashlib
-import hmac
-import json
 import secrets
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Any
-from uuid import UUID, uuid4
+from typing import Annotated
+from uuid import uuid4
 
 from fastapi import Depends, Header
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.automation.crypto import EncryptionService
 from app.automation.schemas import CompanionTokenRead, PairingCodeRead, PairingRequest, TokenRefresh
-from app.core.config import Settings, get_settings
+from app.core.config import Settings
 from app.core.database import get_session
 from app.core.errors import AppError
-from app.models import CompanionCredential, PairingCode
+from app.models import CompanionAccessToken, CompanionCredential, PairingCode
 
 
 def _now() -> datetime:
@@ -29,54 +25,22 @@ def _hash(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
 
 
-def _encode(value: bytes) -> str:
-    return base64.urlsafe_b64encode(value).decode().rstrip("=")
-
-
-def _decode(value: str) -> bytes:
-    return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
-
-
-def _signing_key(settings: Settings) -> bytes:
-    service = EncryptionService.from_settings(settings)
-    return bytes.fromhex(service.identifier_hmac("companion-access-token-v1"))
-
-
-def issue_access_token(settings: Settings, credential: CompanionCredential) -> str:
+async def issue_access_token(
+    session: AsyncSession, settings: Settings, credential: CompanionCredential
+) -> str:
     now = _now()
-    payload: dict[str, Any] = {
-        "aud": "jobpilot-companion",
-        "scope": "companion:commands companion:events companion:notifications",
-        "sub": credential.device_id,
-        "credential_id": str(credential.id),
-        "iat": int(now.timestamp()),
-        "exp": int((now + timedelta(seconds=settings.companion_token_ttl_seconds)).timestamp()),
-        "jti": secrets.token_hex(12),
-    }
-    encoded = _encode(json.dumps(payload, separators=(",", ":")).encode())
-    signature = _encode(hmac.new(_signing_key(settings), encoded.encode(), hashlib.sha256).digest())
-    return f"{encoded}.{signature}"
-
-
-def decode_access_token(settings: Settings, token: str) -> dict[str, Any]:
-    try:
-        encoded, signature = token.split(".", maxsplit=1)
-        expected = _encode(
-            hmac.new(_signing_key(settings), encoded.encode(), hashlib.sha256).digest()
+    token = secrets.token_urlsafe(32)
+    await session.execute(
+        delete(CompanionAccessToken).where(CompanionAccessToken.expires_at <= now)
+    )
+    session.add(
+        CompanionAccessToken(
+            token_hash=_hash(token),
+            credential_id=credential.id,
+            expires_at=now + timedelta(seconds=settings.companion_token_ttl_seconds),
         )
-        if not hmac.compare_digest(signature, expected):
-            raise ValueError("signature mismatch")
-        payload = json.loads(_decode(encoded))
-        if payload.get("aud") != "jobpilot-companion":
-            raise ValueError("audience mismatch")
-        if "companion:commands" not in str(payload.get("scope", "")).split():
-            raise ValueError("scope mismatch")
-        if int(payload["exp"]) <= int(_now().timestamp()):
-            raise ValueError("expired")
-        UUID(str(payload["credential_id"]))
-    except (KeyError, TypeError, ValueError, json.JSONDecodeError) as error:
-        raise AppError(401, "companion_token_invalid", "Companion 凭证无效或已经过期。") from error
-    return payload
+    )
+    return token
 
 
 async def create_pairing_code(session: AsyncSession) -> PairingCodeRead:
@@ -110,11 +74,12 @@ async def exchange_pairing_code(
         device_label=payload.device_label,
         expires_at=_now() + timedelta(days=settings.companion_refresh_ttl_days),
     )
-    access_token = issue_access_token(settings, credential)
     if existing is not None:
         await session.delete(existing)
         await session.flush()
     session.add(credential)
+    await session.flush()
+    access_token = await issue_access_token(session, settings, credential)
     code.used_at = _now()
     await session.commit()
     return CompanionTokenRead(
@@ -132,7 +97,6 @@ async def provision_companion_credential(
     device_label: str,
 ) -> CompanionTokenRead:
     """Create or rotate a desktop credential from the trusted container CLI."""
-    EncryptionService.from_settings(settings)
     existing = await session.scalar(
         select(CompanionCredential)
         .where(CompanionCredential.device_id == device_id)
@@ -146,11 +110,12 @@ async def provision_companion_credential(
         device_label=device_label,
         expires_at=_now() + timedelta(days=settings.companion_refresh_ttl_days),
     )
-    access_token = issue_access_token(settings, credential)
     if existing is not None:
         await session.delete(existing)
         await session.flush()
     session.add(credential)
+    await session.flush()
+    access_token = await issue_access_token(session, settings, credential)
     await session.commit()
     return CompanionTokenRead(
         access_token=access_token,
@@ -178,10 +143,11 @@ async def refresh_access_token(
     )
     if credential is None or credential.revoked_at is not None or credential.expires_at <= _now():
         raise AppError(401, "refresh_token_invalid", "刷新凭证无效或已经撤销。")
+    access_token = await issue_access_token(session, settings, credential)
     credential.last_seen_at = _now()
     await session.commit()
     return CompanionTokenRead(
-        access_token=issue_access_token(settings, credential),
+        access_token=access_token,
         expires_in=settings.companion_token_ttl_seconds,
     )
 
@@ -189,18 +155,9 @@ async def refresh_access_token(
 async def require_companion(
     authorization: Annotated[str | None, Header()] = None,
     session: AsyncSession = Depends(get_session),
-    settings: Settings = Depends(get_settings),
 ) -> CompanionCredential:
-    if not authorization or not authorization.startswith("Bearer "):
-        raise AppError(401, "companion_token_required", "需要 Companion Bearer Token。")
-    payload = decode_access_token(settings, authorization.removeprefix("Bearer "))
-    credential = await session.get(CompanionCredential, UUID(str(payload["credential_id"])))
-    if (
-        credential is None
-        or credential.device_id != payload.get("sub")
-        or credential.revoked_at is not None
-        or credential.expires_at <= _now()
-    ):
+    credential = await require_companion_for_revoke(authorization, session)
+    if credential.revoked_at is not None:
         raise AppError(401, "companion_token_revoked", "Companion 凭证已经撤销。")
     return credential
 
@@ -208,16 +165,18 @@ async def require_companion(
 async def require_companion_for_revoke(
     authorization: Annotated[str | None, Header()] = None,
     session: AsyncSession = Depends(get_session),
-    settings: Settings = Depends(get_settings),
 ) -> CompanionCredential:
     if not authorization or not authorization.startswith("Bearer "):
         raise AppError(401, "companion_token_required", "需要 Companion Bearer Token。")
-    payload = decode_access_token(settings, authorization.removeprefix("Bearer "))
-    credential = await session.get(CompanionCredential, UUID(str(payload["credential_id"])))
-    if (
-        credential is None
-        or credential.device_id != payload.get("sub")
-        or credential.expires_at <= _now()
-    ):
-        raise AppError(401, "companion_token_revoked", "Companion 凭证已经撤销。")
+    credential = await session.scalar(
+        select(CompanionCredential)
+        .join(CompanionAccessToken, CompanionAccessToken.credential_id == CompanionCredential.id)
+        .where(
+            CompanionAccessToken.token_hash == _hash(authorization.removeprefix("Bearer ")),
+            CompanionAccessToken.expires_at > _now(),
+            CompanionCredential.expires_at > _now(),
+        )
+    )
+    if credential is None:
+        raise AppError(401, "companion_token_invalid", "Companion 凭证无效或已经过期。")
     return credential

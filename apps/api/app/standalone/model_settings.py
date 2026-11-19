@@ -128,6 +128,11 @@ def merged(config: dict[str, Any], payload: ModelWrite) -> dict[str, Any]:
 
 def save_config(path: Path, payload: ModelWrite) -> dict[str, Any]:
     config = merged(read_config(path), payload)
+    write_config(path, config)
+    return config
+
+
+def write_config(path: Path, config: dict[str, Any]) -> None:
     fd, temporary = tempfile.mkstemp(prefix=".model-", dir=path.parent)
     try:
         with os.fdopen(fd, "w") as stream:
@@ -139,7 +144,6 @@ def save_config(path: Path, payload: ModelWrite) -> dict[str, Any]:
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
-    return config
 
 
 @router.get("", response_model=ModelRead)

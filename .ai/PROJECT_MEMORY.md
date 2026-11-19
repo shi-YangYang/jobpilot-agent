@@ -4,12 +4,12 @@
 
 | 字段 | 当前值 |
 | --- | --- |
-| 最后更新 | 2026-11-18 |
+| 最后更新 | 2026-11-19 |
 | 项目阶段 | Mac 独立桌面、目标 Agent、设置导航与独立聊天已交付 |
-| 代码状态 | Spec 001～009 均已实现；Spec009独立验收PASS，本机App/DMG已更新；本轮未commit/push，具体状态以Git为准 |
+| 代码状态 | Spec 001～010 均已实现。Spec 010 独立验收通过，本机 App/DMG 已更新。Git 状态以当前工作区为准。 |
 | Git 仓库 | `origin = git@github.com:shi-YangYang/jobpilot-agent.git`，默认分支 `main` |
-| 当前 Spec | `/specs/spec-009-agent-chat/spec.md`（Implemented） |
-| 当前任务 | Spec009已交付：独立聊天、加号功能/自然语言双入口、密文多轮历史，完整聊天/安全及760px布局独立PASS。正式App已打开聊天及功能菜单，DMG159.44MB更新，模型配置保持，临时包已清理；未commit/push |
+| 当前 Spec | [Spec 010](../specs/spec-010-remove-automation-master-key/spec.md) |
+| 当前任务 | 第一版取消业务主密钥，旧加密数据按 [DEC-020](decisions/DEC-020-local-record-storage.md) 清理。本机两套业务库均已升级，根目录 `npm start` 已实测打开开发版聊天页。 |
 | 当前协调运行时 | Codex 下的 GPT |
 | 备用协调运行时 | OpenCode 下的 DeepSeek |
 
@@ -52,7 +52,7 @@
 | 首联顺序 | 搜索 → 岗位详情 → 详情内“立即沟通/继续沟通”弹窗 → 单次发送；回复和跟进才进入既有聊天 |
 | 发送结果 | 只允许一种提交方式和一次提交；成功需新稳定平台对象、编辑区清空并重开后持久可见；`unknown` 停止且不重试 |
 | 真实验收 | G5 是真实三页只读且写动作 0；G6 是用户精确授权的单岗位单消息 Smoke，不得为回归测试重复发送 |
-| 数据安全 | 消息正文应用层 AES-GCM 加密；禁止把 API Key、Cookie、真实正文、联系方式、简历或 userData 写入仓库、日志或 package |
+| 数据安全 | 本地业务记录按 [DEC-020](decisions/DEC-020-local-record-storage.md) 直接存储。禁止把 API Key、Cookie、真实正文、联系方式、简历或 userData 写入仓库、日志或安装包 |
 | 测试隔离 | SQLite使用隔离真实文件目录，PostgreSQL使用隔离Compose project/Volume；dev/runtime镜像使用不同tag；主数据库不得作为测试数据库，两种方言的证据不能互相替代 |
 | Connector | 生产适配不依赖 Fixture 专用属性；Origin、路径、结构、身份或结果不确定时进入 `incompatible`/失败关闭 |
 | 发布 | Spec 006先交付Mac arm64独立版，Windows独立版后续；旧Windows Docker版证据保留，不覆盖新版。未签名、公证、自动更新或公开发布 |

@@ -1,7 +1,6 @@
 import asyncio
 from datetime import UTC, datetime
 from decimal import Decimal
-from pathlib import Path
 import sqlite3
 from uuid import uuid4
 
@@ -25,7 +24,7 @@ async def test_versioned_database_rejects_unknown(tmp_path):
     upgrade_database(database)
     upgrade_database(database)
     with sqlite3.connect(database) as connection:
-        assert connection.execute('SELECT version_num FROM alembic_version').fetchone() == ('sqlite_0002',)
+        assert connection.execute('SELECT version_num FROM alembic_version').fetchone() == ('sqlite_0004',)
         connection.execute("UPDATE alembic_version SET version_num='future'")
     with pytest.raises(RuntimeError, match='schema_unsupported'):
         upgrade_database(database)
@@ -94,25 +93,18 @@ async def test_portable_migration_atomic_and_reverse(tmp_path):
     assert (parsed.hostname, parsed.username, parsed.path)==('127.0.0.1','migration','/migration') and parsed.port in (18097,18099), 'refusing nonisolated migration database'
 
     source=tmp_path/'source.env'
-    key='am9icGlsb3Qtc3BlYzAwMi10ZXN0LWtleS0wMDAwMDA='
     checkpoint_url=source_url.replace('postgresql+asyncpg:','postgresql:')
-    source.write_text(f'DATABASE_URL={source_url}\nCHECKPOINT_DATABASE_URL={checkpoint_url}\nAUTOMATION_MASTER_KEY={key}\nLLM_PROVIDER=fake\n')
+    source.write_text(f'DATABASE_URL={source_url}\nCHECKPOINT_DATABASE_URL={checkpoint_url}\nLLM_PROVIDER=fake\n')
     engine=create_async_engine(source_url)
-    from app.automation.crypto import EncryptionService
-    from app.core.config import Settings
     from app.models import Conversation, ConversationMessage
-    crypto=EncryptionService.from_settings(Settings(automation_master_key=key))
     identifier=uuid4()
     conversation_id=uuid4(); message_id=uuid4(); latest_job_id=uuid4()
-    thread=crypto.encrypt('synthetic-thread',record_id=conversation_id,field='thread_id')
-    recruiter=crypto.encrypt('{}',record_id=conversation_id,field='recruiter_metadata')
-    encrypted=crypto.encrypt('合成迁移消息',record_id=message_id,field='body')
     async with engine.begin() as conn:
         await conn.execute(Position.__table__.insert().values(id=identifier,jd_text='migration synthetic',title='before switch'))
         await conn.execute(EvaluationJob.__table__.insert().values(id=latest_job_id,position_id=identifier,idempotency_key=uuid4().hex,profile_snapshot={},workflow_thread_id=uuid4().hex,prompt_version='migration',scoring_version='migration',provider='fake',model='test',status='succeeded'))
         await conn.execute(Position.__table__.update().where(Position.id==identifier).values(latest_succeeded_job_id=latest_job_id))
-        await conn.execute(Conversation.__table__.insert().values(id=conversation_id,position_id=identifier,platform='boss',external_thread_hmac=uuid4().hex,encrypted_thread_id=thread.ciphertext,thread_nonce=thread.nonce,recruiter_hmac=uuid4().hex,encrypted_recruiter_metadata=recruiter.ciphertext,recruiter_nonce=recruiter.nonce))
-        await conn.execute(ConversationMessage.__table__.insert().values(id=message_id,conversation_id=conversation_id,external_message_hmac=uuid4().hex,sender='recruiter',direction='inbound',platform_time=datetime.now(UTC),ciphertext=encrypted.ciphertext,nonce=encrypted.nonce))
+        await conn.execute(Conversation.__table__.insert().values(id=conversation_id,position_id=identifier,platform='boss',external_thread_digest=uuid4().hex,thread_id="synthetic-thread",recruiter_digest=uuid4().hex,recruiter_metadata={}))
+        await conn.execute(ConversationMessage.__table__.insert().values(id=message_id,conversation_id=conversation_id,external_message_digest=uuid4().hex,sender='recruiter',direction='inbound',platform_time=datetime.now(UTC),body="合成迁移消息"))
     async with checkpoint_context(checkpoint_url) as saver:
         await saver.setup()
         initial={'configurable':{'thread_id':'migration-thread','checkpoint_ns':''}}
@@ -127,9 +119,7 @@ async def test_portable_migration_atomic_and_reverse(tmp_path):
     with sqlite3.connect(target/'jobpilot.sqlite') as conn:
         assert conn.execute('SELECT title FROM positions WHERE id=?',(identifier.hex,)).fetchone()==('before switch',)
         assert conn.execute('SELECT latest_succeeded_job_id FROM positions WHERE id=?',(identifier.hex,)).fetchone()==(latest_job_id.hex,)
-        ciphertext,nonce=conn.execute('SELECT ciphertext,nonce FROM conversation_messages WHERE id=?',(message_id.hex,)).fetchone()
-        assert ciphertext==encrypted.ciphertext
-        assert crypto.decrypt(ciphertext,nonce,record_id=message_id,field='body',key_version=1)=='合成迁移消息'
+        assert conn.execute('SELECT body FROM conversation_messages WHERE id=?',(message_id.hex,)).fetchone()[0] == '合成迁移消息'
         conn.execute("UPDATE positions SET title='after switch' WHERE id=?",(identifier.hex,))
     async with checkpoint_context('sqlite:///'+str(target/'checkpoints.sqlite')) as saver:
         item=await saver.aget_tuple(child)
@@ -157,6 +147,56 @@ def test_transport_does_not_interpret_business_json_markers():
     assert unpack(pack(value))==value
 
 
+async def test_desktop_authorization_stays_in_source_database(tmp_path):
+    import base64
+    import hashlib
+    import json
+    from datetime import timedelta
+    from sqlalchemy.ext.asyncio import create_async_engine
+    from app.models import CompanionAccessToken, CompanionCredential, PairingCode
+    from app.standalone.migrate import export_bundle, import_bundle, pack
+
+    source = tmp_path / "source"
+    db = source / "jobpilot.sqlite"
+    upgrade_database(db)
+    config = source / "standalone.json"
+    config.write_text(json.dumps({"schema": 1, "LLM_PROVIDER": "fake"}))
+    engine = create_async_engine("sqlite+aiosqlite:///" + str(db))
+    auth_rows = {}
+    expires = datetime.now(UTC) + timedelta(minutes=15)
+    credential_id = uuid4()
+    async with engine.begin() as conn:
+        for cls, values in (
+            (CompanionCredential, {"id": credential_id, "credential_hash": "fixture-refresh",
+                                   "device_id": "fixture-id", "device_label": "fixture"}),
+            (CompanionAccessToken, {"token_hash": "fixture-access", "credential_id": credential_id}),
+            (PairingCode, {"code_hash": "fixture-pairing"}),
+        ):
+            table = cls.__table__
+            await conn.execute(table.insert().values(expires_at=expires, **values))
+            row = (await conn.execute(select(table))).mappings().one()
+            auth_rows[table.name] = [pack(dict(row))]
+    await engine.dispose()
+
+    backup = tmp_path / "backup.json"
+    await export_bundle(config, backup)
+    payload = json.loads(base64.b64decode(json.loads(backup.read_bytes())["payload"]))
+    assert all(payload["tables"][name] == [] for name in auth_rows)
+
+    # A backup written before this fix can contain active local credentials.
+    payload["tables"].update(auth_rows)
+    body = json.dumps(payload).encode()
+    backup.write_text(json.dumps({
+        "sha256": hashlib.sha256(body).hexdigest(),
+        "payload": base64.b64encode(body).decode(),
+    }))
+    destination = tmp_path / "restored"
+    await import_bundle(backup, destination)
+    with sqlite3.connect(destination / "jobpilot.sqlite") as conn:
+        for name in auth_rows:
+            assert conn.execute(f"SELECT COUNT(*) FROM {name}").fetchone() == (0,)
+
+
 async def test_acceptance_interrupted_import_preserves_source_and_recovers(tmp_path, monkeypatch):
     import json
     from contextlib import asynccontextmanager
@@ -167,8 +207,7 @@ async def test_acceptance_interrupted_import_preserves_source_and_recovers(tmp_p
     source.mkdir(mode=0o700)
     upgrade_database(source / 'jobpilot.sqlite')
     config = source / 'standalone.json'
-    config.write_text(json.dumps({'schema': 1, 'AUTOMATION_MASTER_KEY':
-        'am9icGlsb3Qtc3BlYzAwMi10ZXN0LWtleS0wMDAwMDA=', 'LLM_PROVIDER': 'fake'}))
+    config.write_text(json.dumps({'schema': 1, 'LLM_PROVIDER': 'fake'}))
     identifier = uuid4()
     engine = create_async_engine('sqlite+aiosqlite:///' + str(source / 'jobpilot.sqlite'))
     async with engine.begin() as conn:
@@ -244,7 +283,7 @@ async def test_acceptance_provider_crash_retains_budget_and_releases_writer(clie
     assert calls == 1
 
 
-def test_acceptance_legacy_and_missing_key_fail_without_empty_database(tmp_path):
+def test_acceptance_legacy_source_requires_import_but_current_config_needs_no_key(tmp_path):
     import json
     from app.standalone.entry import configure
     (tmp_path / '.env').write_text('SYNTHETIC_LEGACY=1\n')
@@ -252,8 +291,10 @@ def test_acceptance_legacy_and_missing_key_fail_without_empty_database(tmp_path)
         configure(tmp_path)
     assert not (tmp_path / 'standalone.json').exists()
     (tmp_path / 'standalone.json').write_text(json.dumps({'schema': 1}))
-    with pytest.raises((KeyError, RuntimeError)):
-        configure(tmp_path)
+    from unittest.mock import patch
+    import os
+    with patch.dict(os.environ):
+        assert configure(tmp_path)['schema'] == 1
     assert not (tmp_path / 'jobpilot.sqlite').exists()
 
 

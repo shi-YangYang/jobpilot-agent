@@ -80,8 +80,6 @@ try {
         -not $evidence.productBossPartitionsSeparated -or
         -not $evidence.productRoutePreservedAcrossOpenBoss -or
         -not $evidence.recoveryBlockerPreserved -or
-        -not $evidence.correctKeyFingerprintWritten -or
-        -not $evidence.wrongKeyFingerprintRemainedNull -or
         $evidence.legacyDataCountBefore -lt 1 -or
         $evidence.legacyDataCountAfter -ne $evidence.legacyDataCountBefore -or
         $evidence.bossSessionFiles -lt 1

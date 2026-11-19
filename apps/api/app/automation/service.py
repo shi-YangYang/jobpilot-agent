@@ -14,7 +14,6 @@ from sqlalchemy import and_, case, delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.automation.crypto import EncryptionService
 from app.automation.schemas import (
     ActionRead,
     ActionRequest,
@@ -136,106 +135,8 @@ async def get_or_create_settings(session: AsyncSession) -> AutomationSettings:
     return row
 
 
-async def validate_desktop_encryption_key(session: AsyncSession, settings: Settings) -> None:
-    crypto = EncryptionService.from_settings(settings)
-    row = await get_or_create_settings(session)
-    fingerprint = crypto.identifier_hmac("desktop-runtime-encryption-key-v1")
-    if row.encryption_key_fingerprint is not None:
-        if row.encryption_key_fingerprint != fingerprint:
-            raise AppError(
-                503,
-                "automation_key_mismatch",
-                "当前加密密钥与既有数据不匹配；已停止启动以保护历史数据。",
-            )
-        await session.commit()
-        return
-    probes: list[tuple[Any, str, str, str, int]] = []
-    job_version = await session.scalar(select(JobVersion).limit(1))
-    if job_version is not None:
-        probes.append(
-            (
-                job_version.id,
-                job_version.ciphertext,
-                job_version.nonce,
-                "jd",
-                job_version.key_version,
-            )
-        )
-    platform_position = await session.scalar(select(PlatformPosition).limit(1))
-    if platform_position is not None:
-        probes.append(
-            (
-                platform_position.id,
-                platform_position.encrypted_external_id,
-                platform_position.external_id_nonce,
-                "external_id",
-                platform_position.key_version,
-            )
-        )
-    conversation = await session.scalar(select(Conversation).limit(1))
-    if conversation is not None:
-        probes.append(
-            (
-                conversation.id,
-                conversation.encrypted_thread_id,
-                conversation.thread_nonce,
-                "thread_id",
-                conversation.key_version,
-            )
-        )
-    message = await session.scalar(select(ConversationMessage).limit(1))
-    if message is not None:
-        probes.append((message.id, message.ciphertext, message.nonce, "body", message.key_version))
-    action = await session.scalar(select(AutomationAction).limit(1))
-    if action is not None:
-        probes.append(
-            (
-                action.id,
-                action.payload_ciphertext,
-                action.payload_nonce,
-                "payload",
-                action.key_version,
-            )
-        )
-    approval = await session.scalar(select(ApprovalItem).limit(1))
-    if approval is not None:
-        probes.append(
-            (
-                approval.id,
-                approval.summary_ciphertext,
-                approval.summary_nonce,
-                "summary",
-                approval.key_version,
-            )
-        )
-    calendar = await session.scalar(select(CalendarEvent).limit(1))
-    if calendar is not None:
-        probes.append(
-            (
-                calendar.id,
-                calendar.details_ciphertext,
-                calendar.nonce,
-                "details",
-                calendar.key_version,
-            )
-        )
-    try:
-        for record_id, ciphertext, nonce, field, key_version in probes:
-            crypto.decrypt(
-                ciphertext,
-                nonce,
-                record_id=record_id,
-                field=field,
-                key_version=key_version,
-            )
-    except AppError as error:
-        raise AppError(
-            503,
-            "automation_key_mismatch",
-            "当前加密密钥与既有数据不匹配；已停止启动以保护历史数据。",
-        ) from error
-    row.encryption_key_fingerprint = fingerprint
-    await session.commit()
+def identifier_digest(value: str) -> str:
+    return hashlib.sha256(value.encode()).hexdigest()
 
 
 async def readiness(
@@ -243,8 +144,6 @@ async def readiness(
 ) -> tuple[bool, list[str]]:
     row = row or await get_or_create_settings(session)
     missing: list[str] = []
-    if not settings.automation_available:
-        missing.append("automation_master_key")
     if not settings.boss_connector_compatible:
         missing.append("connector_compatible")
     if row.risk_ack_at is None or row.risk_ack_version != RISK_ACK_VERSION:
@@ -304,7 +203,7 @@ async def settings_read(
         run_action_limit=row.run_action_limit,
         run_duration_seconds=row.run_duration_seconds,
         policy_version=row.policy_version,
-        automation_available=settings.automation_available,
+        automation_available=True,
         configured=configured,
         created_at=row.created_at,
         updated_at=row.updated_at,
@@ -385,7 +284,6 @@ async def _settle_emergency_stop(session: AsyncSession, settings: Settings) -> N
         if existing is None:
             await create_approval(
                 session,
-                EncryptionService.from_settings(settings),
                 kind="unknown_action_result",
                 source="emergency_stop",
                 summary="紧急停止时动作结果未知，禁止自动重试，请到 BOSS 人工核对。",
@@ -700,7 +598,6 @@ async def queue_search_action(
     task: SearchTask,
     run: AutomationRun,
 ) -> AutomationAction:
-    crypto = EncryptionService.from_settings(settings)
     action_id = uuid4()
     payload = {
         "run_id": str(run.id),
@@ -716,18 +613,15 @@ async def queue_search_action(
         "limit": min(automation.run_job_limit, automation.daily_evaluation_limit),
         "page_limit": automation.run_page_limit,
     }
-    encrypted = crypto.encrypt_json(payload, record_id=action_id, field="payload")
     action = AutomationAction(
         id=action_id,
         run_id=run.id,
         kind="open_search",
-        target_hmac=crypto.identifier_hmac(str(task.id)),
+        target_digest=identifier_digest(str(task.id)),
         idempotency_key=hashlib.sha256(f"run:{run.id}:open-search".encode()).hexdigest(),
         trigger_source=run.kind,
         policy_snapshot=policy_snapshot(automation),
-        payload_ciphertext=encrypted.ciphertext,
-        payload_nonce=encrypted.nonce,
-        key_version=encrypted.key_version,
+        payload=payload,
         status="planned",
     )
     session.add(action)
@@ -1435,7 +1329,6 @@ def validate_outreach(
 
 async def validate_real_send_smoke_target(
     session: AsyncSession,
-    crypto: EncryptionService,
     payload: ActionRequest,
 ) -> None:
     if payload.kind != "send_outreach" or payload.position_id is None:
@@ -1456,13 +1349,7 @@ async def validate_real_send_smoke_target(
     if len(mappings) != 1:
         raise AppError(409, "smoke_position_mapping_invalid", "真实发送岗位映射不唯一。")
     mapping = mappings[0]
-    external_id = crypto.decrypt(
-        mapping.encrypted_external_id,
-        mapping.external_id_nonce,
-        record_id=mapping.id,
-        field="external_id",
-        key_version=mapping.key_version,
-    )
+    external_id = mapping.external_id
     target = urlsplit(payload.target_external_id)
     path_match = re.fullmatch(r"/job_detail/([0-9A-Za-z_~-]{6,})\.html", target.path)
     if (
@@ -1510,7 +1397,6 @@ async def validate_profile_bypass_smoke(
 
 async def create_approval(
     session: AsyncSession,
-    crypto: EncryptionService,
     *,
     kind: str,
     source: str,
@@ -1520,19 +1406,14 @@ async def create_approval(
     related_action_id: UUID | None = None,
 ) -> ApprovalItem:
     item_id = uuid4()
-    encrypted_summary = crypto.encrypt(summary, record_id=item_id, field="summary")
-    encrypted_payload = crypto.encrypt_json(payload, record_id=item_id, field="payload")
     item = ApprovalItem(
         id=item_id,
         kind=kind,
         source=source,
         position_id=position_id,
         related_action_id=related_action_id,
-        summary_ciphertext=encrypted_summary.ciphertext,
-        summary_nonce=encrypted_summary.nonce,
-        payload_ciphertext=encrypted_payload.ciphertext,
-        payload_nonce=encrypted_payload.nonce,
-        key_version=crypto.key_version,
+        summary=summary,
+        payload=payload,
     )
     session.add(item)
     await safe_notification(
@@ -1585,9 +1466,7 @@ async def _today_contact_count(session: AsyncSession, row: AutomationSettings) -
     return int(count or 0)
 
 
-async def validate_attachment_binding(
-    session: AsyncSession, crypto: EncryptionService, request: ActionRequest
-) -> None:
+async def validate_attachment_binding(session: AsyncSession, request: ActionRequest) -> None:
     if request.kind != "send_attachment":
         return
     attachment = request.attachment
@@ -1606,17 +1485,11 @@ async def validate_attachment_binding(
         or conversation.status != "active"
     ):
         raise AppError(409, "attachment_target_changed", "会话已变化，请重新选择文件。")
-    target = crypto.decrypt(
-        conversation.encrypted_thread_id,
-        conversation.thread_nonce,
-        record_id=conversation.id,
-        field="thread_id",
-        key_version=conversation.key_version,
-    )
+    target = conversation.thread_id
     if (
         target != request.target_external_id
         or target != attachment.recipient_reference
-        or attachment.recipient_identity != conversation.recruiter_hmac
+        or attachment.recipient_identity != conversation.recruiter_digest
     ):
         raise AppError(409, "attachment_target_changed", "接收对象已变化，请重新选择文件。")
     if not position.title or not position.company:
@@ -1635,7 +1508,6 @@ async def queue_action(
     settings: Settings,
     payload: ActionRequest,
 ) -> ActionRead | ApprovalRead:
-    crypto = EncryptionService.from_settings(settings)
     row = await session.scalar(
         select(AutomationSettings)
         .where(AutomationSettings.singleton_key == "local")
@@ -1660,7 +1532,7 @@ async def queue_action(
             "hired",
         }:
             raise AppError(409, "position_inactive", "该岗位已归档或未通过，不能执行外部动作。")
-    await validate_attachment_binding(session, crypto, payload)
+    await validate_attachment_binding(session, payload)
     attachment_name = (
         payload.attachment.file_path.replace("\\", "/").rsplit("/", 1)[-1]
         if payload.attachment
@@ -1669,7 +1541,6 @@ async def queue_action(
     if payload.kind in HIGH_RISK_ACTIONS:
         approval = await create_approval(
             session,
-            crypto,
             kind=payload.kind,
             source=payload.trigger_source,
             summary=(
@@ -1682,7 +1553,7 @@ async def queue_action(
             position_id=payload.position_id,
         )
         await session.commit()
-        return approval_read(approval, crypto)
+        return approval_read(approval)
     if not within_window(row) and not profile_bypass_smoke:
         raise AppError(409, "outside_allowed_window", "当前不在用户允许的自动化时段内。")
     if payload.run_id is not None:
@@ -1740,9 +1611,9 @@ async def queue_action(
                 "target_company_name": company,
             }
         )
-    target_hmac = crypto.identifier_hmac(payload.target_external_id)
+    target_digest = identifier_digest(payload.target_external_id)
     if payload.trigger_source == "real_send_smoke":
-        await validate_real_send_smoke_target(session, crypto, payload)
+        await validate_real_send_smoke_target(session, payload)
     template: MessageTemplate | None = None
     profile_data: dict[str, Any] = {}
     message_hash = "none"
@@ -1789,7 +1660,6 @@ async def queue_action(
         except AppError as error:
             approval = await create_approval(
                 session,
-                crypto,
                 kind="message_validation_failed",
                 source=payload.trigger_source,
                 summary="消息未通过事实、模板或敏感信息校验，需要人工处理。",
@@ -1800,14 +1670,14 @@ async def queue_action(
                 position_id=payload.position_id,
             )
             await session.commit()
-            return approval_read(approval, crypto)
+            return approval_read(approval)
         assert payload.outreach is not None
         message_hash = hashlib.sha256(payload.outreach.message.encode()).hexdigest()
     raw_key = ":".join(
         (
             "boss",
             payload.kind,
-            target_hmac,
+            target_digest,
             str(template.version if template else 0),
             message_hash,
             payload.logical_period,
@@ -1818,11 +1688,8 @@ async def queue_action(
         select(AutomationAction).where(AutomationAction.idempotency_key == idempotency_key)
     )
     if existing is not None:
-        return action_read(existing, crypto, include_payload=False)
+        return action_read(existing, include_payload=False)
     action_id = uuid4()
-    encrypted = crypto.encrypt_json(
-        payload.model_dump(mode="json"), record_id=action_id, field="payload"
-    )
     snapshot = policy_snapshot(row)
     if template is not None:
         snapshot["template_version"] = template.version
@@ -1833,13 +1700,11 @@ async def queue_action(
         template_id=payload.template_id,
         evaluation_job_id=payload.evaluation_job_id,
         kind=payload.kind,
-        target_hmac=target_hmac,
+        target_digest=target_digest,
         idempotency_key=idempotency_key,
         trigger_source=payload.trigger_source,
         policy_snapshot=snapshot,
-        payload_ciphertext=encrypted.ciphertext,
-        payload_nonce=encrypted.nonce,
-        key_version=encrypted.key_version,
+        payload=payload.model_dump(mode="json"),
         status="planned",
     )
     session.add(action)
@@ -1852,22 +1717,14 @@ async def queue_action(
         )
         if replay is None:
             raise
-        return action_read(replay, crypto, include_payload=False)
-    return action_read(action, crypto, include_payload=False)
+        return action_read(replay, include_payload=False)
+    return action_read(action, include_payload=False)
 
 
-def action_read(
-    row: AutomationAction, crypto: EncryptionService, *, include_payload: bool
-) -> ActionRead:
+def action_read(row: AutomationAction, *, include_payload: bool) -> ActionRead:
     payload: dict[str, Any] | None = None
     if include_payload:
-        payload = crypto.decrypt_json(
-            row.payload_ciphertext,
-            row.payload_nonce,
-            record_id=row.id,
-            field="payload",
-            key_version=row.key_version,
-        )
+        payload = row.payload
     return ActionRead(
         id=row.id,
         run_id=row.run_id,
@@ -1897,7 +1754,6 @@ async def claim_action(
     required_trigger_source: str | None = None,
     goal_search_only: bool = False,
 ) -> ActionRead | None:
-    crypto = EncryptionService.from_settings(settings)
     row = await session.scalar(
         select(AutomationSettings)
         .where(AutomationSettings.singleton_key == "local")
@@ -1945,16 +1801,8 @@ async def claim_action(
             "指定动作不是经过单次授权的首条文字消息。",
         )
     if required_trigger_source == "real_send_smoke":
-        smoke_payload = ActionRequest.model_validate(
-            crypto.decrypt_json(
-                action.payload_ciphertext,
-                action.payload_nonce,
-                record_id=action.id,
-                field="payload",
-                key_version=action.key_version,
-            )
-        )
-        await validate_real_send_smoke_target(session, crypto, smoke_payload)
+        smoke_payload = ActionRequest.model_validate(action.payload)
+        await validate_real_send_smoke_target(session, smoke_payload)
         if smoke_payload.user_confirmed_profile_bypass:
             template = await validate_profile_bypass_smoke(session, smoke_payload)
             if (
@@ -2012,17 +1860,9 @@ async def claim_action(
             await session.commit()
             return None
     if action.kind == "send_attachment":
-        request = ActionRequest.model_validate(
-            crypto.decrypt_json(
-                action.payload_ciphertext,
-                action.payload_nonce,
-                record_id=action.id,
-                field="payload",
-                key_version=action.key_version,
-            )
-        )
+        request = ActionRequest.model_validate(action.payload)
         try:
-            await validate_attachment_binding(session, crypto, request)
+            await validate_attachment_binding(session, request)
         except AppError:
             action.status = "cancelled"
             action.result_code = "attachment_target_changed"
@@ -2040,7 +1880,7 @@ async def claim_action(
             run.status = "running"
             run.started_at = now_utc()
     await session.commit()
-    return action_read(action, crypto, include_payload=True)
+    return action_read(action, include_payload=True)
 
 
 async def complete_action(
@@ -2053,7 +1893,6 @@ async def complete_action(
     result_code: str,
     safe_error: str | None,
 ) -> ActionRead:
-    crypto = EncryptionService.from_settings(settings)
     # Match claim/stop ordering: settings -> action -> run.
     await lock_automation_settings(session)
     action = await session.scalar(
@@ -2062,7 +1901,7 @@ async def complete_action(
     if action is None:
         raise AppError(404, "action_not_found", "未找到该动作。")
     if action.status in {"succeeded", "failed", "unknown", "cancelled"}:
-        return action_read(action, crypto, include_payload=False)
+        return action_read(action, include_payload=False)
     if action.status != "executing" or action.lease_owner != device_id:
         raise AppError(409, "action_lease_invalid", "动作租约无效，不得提交结果。")
     action.status = status
@@ -2078,18 +1917,12 @@ async def complete_action(
             run.finished_at = now_utc()
             run.stop_reason = result_code
     if status == "succeeded" and action.kind == "send_follow_up":
-        payload = crypto.decrypt_json(
-            action.payload_ciphertext,
-            action.payload_nonce,
-            record_id=action.id,
-            field="payload",
-            key_version=action.key_version,
-        )
+        payload = action.payload
         target = str(payload.get("target_external_id", ""))
         conversation = await session.scalar(
             select(Conversation).where(
                 Conversation.platform == "boss",
-                Conversation.external_thread_hmac == crypto.identifier_hmac(target),
+                Conversation.external_thread_digest == identifier_digest(target),
             )
         )
         if conversation is not None:
@@ -2105,7 +1938,6 @@ async def complete_action(
     if status == "unknown":
         await create_approval(
             session,
-            crypto,
             kind="unknown_action_result",
             source="companion_result",
             summary="平台动作结果未知，禁止自动重试，请人工核对。",
@@ -2116,11 +1948,10 @@ async def complete_action(
     if action.run_id and action.kind in CONTACT_ACTIONS:
         await _finalize_ready_runs(session, {action.run_id})
     await session.commit()
-    return action_read(action, crypto, include_payload=False)
+    return action_read(action, include_payload=False)
 
 
 async def recover_expired_actions(session: AsyncSession, settings: Settings) -> int:
-    crypto = EncryptionService.from_settings(settings)
     automation = await lock_automation_settings(session)
     if automation is not None and automation.emergency_stopped:
         automation.enabled = False
@@ -2142,7 +1973,6 @@ async def recover_expired_actions(session: AsyncSession, settings: Settings) -> 
         action.lease_expires_at = None
         await create_approval(
             session,
-            crypto,
             kind="unknown_action_result",
             source="lease_recovery",
             summary="中断动作的结果未知，禁止自动重试。",
@@ -2154,18 +1984,9 @@ async def recover_expired_actions(session: AsyncSession, settings: Settings) -> 
     return len(actions)
 
 
-def approval_read(row: ApprovalItem, crypto: EncryptionService) -> ApprovalRead:
+def approval_read(row: ApprovalItem) -> ApprovalRead:
     summary: str | None
-    try:
-        summary = crypto.decrypt(
-            row.summary_ciphertext,
-            row.summary_nonce,
-            record_id=row.id,
-            field="summary",
-            key_version=row.key_version,
-        )
-    except AppError:
-        summary = None
+    summary = row.summary
     return ApprovalRead(
         id=row.id,
         kind=row.kind,
@@ -2185,14 +2006,13 @@ async def decide_approval(
     approval_id: UUID,
     decision: str,
 ) -> ApprovalRead:
-    crypto = EncryptionService.from_settings(settings)
     item = await session.scalar(
         select(ApprovalItem).where(ApprovalItem.id == approval_id).with_for_update()
     )
     if item is None:
         raise AppError(404, "approval_not_found", "未找到该待确认事项。")
     if item.status != "pending":
-        return approval_read(item, crypto)
+        return approval_read(item)
     if decision == "approved" and item.kind in HIGH_RISK_ACTIONS:
         automation = await session.scalar(
             select(AutomationSettings)
@@ -2203,15 +2023,9 @@ async def decide_approval(
             raise AppError(409, "automation_disabled", "自动化已停止，确认不会创建外部动作。")
         if not within_window(automation):
             raise AppError(409, "outside_allowed_window", "当前不在用户允许的自动化时段内。")
-        payload = crypto.decrypt_json(
-            item.payload_ciphertext,
-            item.payload_nonce,
-            record_id=item.id,
-            field="payload",
-            key_version=item.key_version,
-        )
+        payload = item.payload
         request = ActionRequest.model_validate(payload)
-        await validate_attachment_binding(session, crypto, request)
+        await validate_attachment_binding(session, request)
         if request.run_id is not None:
             run = await session.scalar(
                 select(AutomationRun).where(AutomationRun.id == request.run_id).with_for_update()
@@ -2230,7 +2044,6 @@ async def decide_approval(
                 await session.commit()
                 raise AppError(409, "run_action_budget_exhausted", "批次外部动作预算已经用完。")
         action_id = uuid4()
-        encrypted = crypto.encrypt_json(payload, record_id=action_id, field="payload")
         snapshot = policy_snapshot(automation)
         if request.template_id is not None:
             template = await session.get(MessageTemplate, request.template_id)
@@ -2243,13 +2056,11 @@ async def decide_approval(
             template_id=request.template_id,
             evaluation_job_id=request.evaluation_job_id,
             kind=request.kind,
-            target_hmac=crypto.identifier_hmac(request.target_external_id),
+            target_digest=identifier_digest(request.target_external_id),
             idempotency_key=hashlib.sha256(f"approval:{item.id}".encode()).hexdigest(),
             trigger_source="user_approval",
             policy_snapshot=snapshot,
-            payload_ciphertext=encrypted.ciphertext,
-            payload_nonce=encrypted.nonce,
-            key_version=encrypted.key_version,
+            payload=payload,
             status="planned",
         )
         session.add(action)
@@ -2258,7 +2069,7 @@ async def decide_approval(
     item.status = decision
     item.decision_at = now_utc()
     await session.commit()
-    return approval_read(item, crypto)
+    return approval_read(item)
 
 
 async def notification_read_rows(session: AsyncSession) -> list[NotificationRead]:
@@ -2268,23 +2079,10 @@ async def notification_read_rows(session: AsyncSession) -> list[NotificationRead
     return [NotificationRead.model_validate(row) for row in rows]
 
 
-def conversation_read(
-    row: Conversation, messages: list[ConversationMessage], crypto: EncryptionService
-) -> ConversationRead:
+def conversation_read(row: Conversation, messages: list[ConversationMessage]) -> ConversationRead:
     output: list[ConversationMessageRead] = []
     for message in messages:
-        try:
-            body = crypto.decrypt(
-                message.ciphertext,
-                message.nonce,
-                record_id=message.id,
-                field="body",
-                key_version=message.key_version,
-            )
-            decryptable = True
-        except AppError:
-            body = None
-            decryptable = False
+        body = message.body
         output.append(
             ConversationMessageRead(
                 id=message.id,
@@ -2294,7 +2092,7 @@ def conversation_read(
                 platform_time=message.platform_time,
                 synced_at=message.synced_at,
                 body=body,
-                decryptable=decryptable,
+                decryptable=True,
                 intent=message.intent,
                 status=message.status,
             )
@@ -2311,19 +2109,8 @@ def conversation_read(
     )
 
 
-def calendar_read(
-    row: CalendarEvent, crypto: EncryptionService, *, conflict: bool
-) -> CalendarEventRead:
-    try:
-        details = crypto.decrypt_json(
-            row.details_ciphertext,
-            row.nonce,
-            record_id=row.id,
-            field="details",
-            key_version=row.key_version,
-        )
-    except AppError:
-        details = None
+def calendar_read(row: CalendarEvent, *, conflict: bool) -> CalendarEventRead:
+    details = row.details
     return CalendarEventRead(
         id=row.id,
         position_id=row.position_id,
@@ -2348,7 +2135,6 @@ async def create_calendar_candidate(
     candidate: InterviewCandidate,
     supersedes_id: UUID | None = None,
 ) -> CalendarEventRead | ApprovalRead:
-    crypto = EncryptionService.from_settings(settings)
     position = await session.get(Position, position_id)
     if position is None:
         raise AppError(404, "position_not_found", "未找到关联岗位。")
@@ -2359,7 +2145,6 @@ async def create_calendar_candidate(
     ):
         approval = await create_approval(
             session,
-            crypto,
             kind="ambiguous_interview_time",
             source="inbound_message",
             summary="面试时间存在歧义，需要人工确认。",
@@ -2367,7 +2152,7 @@ async def create_calendar_candidate(
             position_id=position_id,
         )
         await session.commit()
-        return approval_read(approval, crypto)
+        return approval_read(approval)
     if candidate.action in {"change", "cancel"} and supersedes_id is None:
         raise AppError(422, "calendar_source_required", "改期或取消必须引用原日程。")
     original = await session.get(CalendarEvent, supersedes_id) if supersedes_id else None
@@ -2375,17 +2160,13 @@ async def create_calendar_candidate(
         raise AppError(404, "calendar_event_not_found", "未找到原日程。")
     start_at = candidate.utc_candidates[0] if candidate.utc_candidates else original.start_at  # type: ignore[union-attr]
     event_id = uuid4()
-    details = crypto.encrypt_json(
-        {
-            "raw_time_expression": candidate.raw_time_expression,
-            "location": candidate.location,
-            "meeting_link": candidate.meeting_link,
-            "contact": candidate.contact,
-            "requested_action": candidate.action,
-        },
-        record_id=event_id,
-        field="details",
-    )
+    details = {
+        "raw_time_expression": candidate.raw_time_expression,
+        "location": candidate.location,
+        "meeting_link": candidate.meeting_link,
+        "contact": candidate.contact,
+        "requested_action": candidate.action,
+    }
     event = CalendarEvent(
         id=event_id,
         position_id=position_id,
@@ -2398,9 +2179,7 @@ async def create_calendar_candidate(
         start_at=start_at,
         end_at=start_at + timedelta(hours=1) if start_at else None,
         timezone=candidate.timezone,
-        details_ciphertext=details.ciphertext,
-        nonce=details.nonce,
-        key_version=details.key_version,
+        details=details,
         supersedes_id=supersedes_id,
     )
     conflict = False
@@ -2424,7 +2203,7 @@ async def create_calendar_candidate(
         target_url="/automation/calendar",
     )
     await session.commit()
-    return calendar_read(event, crypto, conflict=conflict)
+    return calendar_read(event, conflict=conflict)
 
 
 async def confirm_calendar_candidate(
@@ -2432,14 +2211,13 @@ async def confirm_calendar_candidate(
     settings: Settings,
     event_id: UUID,
 ) -> CalendarEventRead:
-    crypto = EncryptionService.from_settings(settings)
     event = await session.scalar(
         select(CalendarEvent).where(CalendarEvent.id == event_id).with_for_update()
     )
     if event is None:
         raise AppError(404, "calendar_event_not_found", "未找到该日程。")
     if event.status != "pending":
-        return calendar_read(event, crypto, conflict=False)
+        return calendar_read(event, conflict=False)
     automation = await session.scalar(
         select(AutomationSettings)
         .where(AutomationSettings.singleton_key == "local")
@@ -2449,13 +2227,7 @@ async def confirm_calendar_candidate(
         raise AppError(409, "automation_disabled", "自动化已停止，不能创建面试回复动作。")
     if not within_window(automation):
         raise AppError(409, "outside_allowed_window", "请在允许时段确认并回复面试安排。")
-    details = crypto.decrypt_json(
-        event.details_ciphertext,
-        event.nonce,
-        record_id=event.id,
-        field="details",
-        key_version=event.key_version,
-    )
+    details = event.details
     requested_action = str(details.get("requested_action", "create"))
     if requested_action not in {"create", "change", "cancel"}:
         raise AppError(409, "calendar_action_invalid", "日程变更语义无效，已停止回复。")
@@ -2470,13 +2242,7 @@ async def confirm_calendar_candidate(
     )
     if conversation is None:
         raise AppError(409, "conversation_required", "缺少关联沟通，不能创建可追溯回复。")
-    thread_id = crypto.decrypt(
-        conversation.encrypted_thread_id,
-        conversation.thread_nonce,
-        record_id=conversation.id,
-        field="thread_id",
-        key_version=conversation.key_version,
-    )
+    thread_id = conversation.thread_id
     action_kind = {
         "create": "confirm_interview",
         "change": "change_interview",
@@ -2497,20 +2263,17 @@ async def confirm_calendar_candidate(
         "logical_period": f"calendar:{event.id}",
         "calendar_event_id": str(event.id),
     }
-    encrypted = crypto.encrypt_json(action_payload, record_id=action_id, field="payload")
     action = AutomationAction(
         id=action_id,
         position_id=event.position_id,
         kind=action_kind,
-        target_hmac=crypto.identifier_hmac(thread_id),
+        target_digest=identifier_digest(thread_id),
         idempotency_key=hashlib.sha256(
             f"calendar-confirm:{event.id}:{requested_action}".encode()
         ).hexdigest(),
         trigger_source="calendar_user_confirmation",
         policy_snapshot=policy_snapshot(automation),
-        payload_ciphertext=encrypted.ciphertext,
-        payload_nonce=encrypted.nonce,
-        key_version=encrypted.key_version,
+        payload=action_payload,
         status="planned",
     )
     session.add(action)
@@ -2524,7 +2287,7 @@ async def confirm_calendar_candidate(
         if original is not None:
             original.status = "cancelled" if requested_action == "cancel" else "superseded"
     await session.commit()
-    return calendar_read(event, crypto, conflict=False)
+    return calendar_read(event, conflict=False)
 
 
 async def sync_readonly_job(
@@ -2565,12 +2328,11 @@ async def sync_readonly_job(
             "jd_too_long",
             f"JD 最多允许 {settings.max_jd_characters} 个字符。",
         )
-    crypto = EncryptionService.from_settings(settings)
-    external_hmac = crypto.identifier_hmac(external_id)
+    external_digest = identifier_digest(external_id)
     mapping = await session.scalar(
         select(PlatformPosition).where(
             PlatformPosition.platform == "boss",
-            PlatformPosition.external_id_hmac == external_hmac,
+            PlatformPosition.external_id_digest == external_digest,
         )
     )
     created = mapping is None
@@ -2585,15 +2347,12 @@ async def sync_readonly_job(
         session.add(position)
         await session.flush()
         mapping_id = uuid4()
-        encrypted_id = crypto.encrypt(external_id, record_id=mapping_id, field="external_id")
         mapping = PlatformPosition(
             id=mapping_id,
             position_id=position.id,
             platform="boss",
-            external_id_hmac=external_hmac,
-            encrypted_external_id=encrypted_id.ciphertext,
-            external_id_nonce=encrypted_id.nonce,
-            key_version=encrypted_id.key_version,
+            external_id_digest=external_digest,
+            external_id=external_id,
             source_url=source_url,
             source_task_ids=[],
         )
@@ -2626,15 +2385,12 @@ async def sync_readonly_job(
         }
 
     version_id = uuid4()
-    encrypted_jd = crypto.encrypt(jd_text, record_id=version_id, field="jd")
     version = JobVersion(
         id=version_id,
         platform_position_id=mapping.id,
         evaluation_job_id=None,
         content_hash=content_hash,
-        ciphertext=encrypted_jd.ciphertext,
-        nonce=encrypted_jd.nonce,
-        key_version=encrypted_jd.key_version,
+        jd_text=jd_text,
     )
     session.add(version)
     await session.commit()
@@ -2662,7 +2418,6 @@ async def discover_job(
     experience: str | None = None,
     education: str | None = None,
 ) -> dict[str, Any]:
-    crypto = EncryptionService.from_settings(settings)
     automation = await session.scalar(
         select(AutomationSettings)
         .where(AutomationSettings.singleton_key == "local")
@@ -2750,11 +2505,11 @@ async def discover_job(
             await increment_run_count(session, run_id, "discovered")
             await session.commit()
             return {"status": "filtered", "reason": "education_mismatch"}
-    external_hmac = crypto.identifier_hmac(external_id)
+    external_digest = identifier_digest(external_id)
     mapping = await session.scalar(
         select(PlatformPosition).where(
             PlatformPosition.platform == "boss",
-            PlatformPosition.external_id_hmac == external_hmac,
+            PlatformPosition.external_id_digest == external_digest,
         )
     )
     content_hash = hashlib.sha256(jd_text.encode()).hexdigest()
@@ -2794,15 +2549,12 @@ async def discover_job(
         session.add(position)
         await session.flush()
         mapping_id = uuid4()
-        encrypted_id = crypto.encrypt(external_id, record_id=mapping_id, field="external_id")
         mapping = PlatformPosition(
             id=mapping_id,
             position_id=position.id,
             platform="boss",
-            external_id_hmac=external_hmac,
-            encrypted_external_id=encrypted_id.ciphertext,
-            external_id_nonce=encrypted_id.nonce,
-            key_version=encrypted_id.key_version,
+            external_id_digest=external_digest,
+            external_id=external_id,
             source_url=source_url,
             source_task_ids=[str(task.id)],
         )
@@ -2836,7 +2588,9 @@ async def discover_job(
         id=job_id,
         position_id=position.id,
         automation_run_id=run_id,
-        idempotency_key=hashlib.sha256(f"boss:{external_hmac}:{content_hash}".encode()).hexdigest(),
+        idempotency_key=hashlib.sha256(
+            f"boss:{external_digest}:{content_hash}".encode()
+        ).hexdigest(),
         status="queued",
         profile_snapshot=profile_snapshot(profile),
         input_corrections=[],
@@ -2852,15 +2606,12 @@ async def discover_job(
     job.output_token_budget = output_budget
     session.add(job)
     version_id = uuid4()
-    encrypted_jd = crypto.encrypt(jd_text, record_id=version_id, field="jd")
     version = JobVersion(
         id=version_id,
         platform_position_id=mapping.id,
         evaluation_job_id=job.id,
         content_hash=content_hash,
-        ciphertext=encrypted_jd.ciphertext,
-        nonce=encrypted_jd.nonce,
-        key_version=encrypted_jd.key_version,
+        jd_text=jd_text,
     )
     session.add(version)
     task.last_run_at = now_utc()
@@ -2901,59 +2652,49 @@ async def sync_message(
     intent: InboundIntent | None,
     allow_automation: bool = True,
 ) -> ConversationMessageRead:
-    crypto = EncryptionService.from_settings(settings)
     if await session.get(Position, position_id) is None:
         raise AppError(404, "position_not_found", "未找到关联岗位。")
-    thread_hmac = crypto.identifier_hmac(external_thread_id)
+    thread_digest = identifier_digest(external_thread_id)
     conversation = await session.scalar(
         select(Conversation).where(
             Conversation.platform == "boss",
-            Conversation.external_thread_hmac == thread_hmac,
+            Conversation.external_thread_digest == thread_digest,
         )
     )
     if conversation is None:
         conversation_id = uuid4()
-        thread = crypto.encrypt(external_thread_id, record_id=conversation_id, field="thread_id")
-        recruiter = crypto.encrypt_json(
-            recruiter_metadata, record_id=conversation_id, field="recruiter"
-        )
+        recruiter = recruiter_metadata
         conversation = Conversation(
             id=conversation_id,
             position_id=position_id,
             platform="boss",
-            external_thread_hmac=thread_hmac,
-            encrypted_thread_id=thread.ciphertext,
-            thread_nonce=thread.nonce,
-            recruiter_hmac=crypto.identifier_hmac(recruiter_id),
-            encrypted_recruiter_metadata=recruiter.ciphertext,
-            recruiter_nonce=recruiter.nonce,
-            key_version=crypto.key_version,
+            external_thread_digest=thread_digest,
+            thread_id=external_thread_id,
+            recruiter_digest=identifier_digest(recruiter_id),
+            recruiter_metadata=recruiter,
         )
         session.add(conversation)
         await session.flush()
     elif conversation.position_id != position_id:
         raise AppError(409, "conversation_position_mismatch", "会话与岗位映射不一致。")
-    message_hmac = crypto.identifier_hmac(external_message_id)
+    message_digest = identifier_digest(external_message_id)
     existing = await session.scalar(
         select(ConversationMessage).where(
             ConversationMessage.conversation_id == conversation.id,
-            ConversationMessage.external_message_hmac == message_hmac,
+            ConversationMessage.external_message_digest == message_digest,
         )
     )
     if existing is not None:
-        return conversation_read(conversation, [existing], crypto).messages[0]
+        return conversation_read(conversation, [existing]).messages[0]
     message_id = uuid4()
-    encrypted = crypto.encrypt(body, record_id=message_id, field="body")
     message = ConversationMessage(
         id=message_id,
         conversation_id=conversation.id,
-        external_message_hmac=message_hmac,
+        external_message_digest=message_digest,
         sender=sender,
         direction=direction,
         platform_time=platform_time.astimezone(UTC),
-        ciphertext=encrypted.ciphertext,
-        nonce=encrypted.nonce,
-        key_version=encrypted.key_version,
+        body=body,
         intent=intent.intent if intent else None,
     )
     session.add(message)
@@ -2967,7 +2708,6 @@ async def sync_message(
         ) -> None:
             await create_approval(
                 session,
-                crypto,
                 kind=kind,
                 source="conversation",
                 summary=summary,
@@ -2997,7 +2737,7 @@ async def sync_message(
             session,
             type_="hr_reply",
             summary="关联岗位收到一条招聘者回复。",
-            dedupe_key=f"message:{message_hmac}",
+            dedupe_key=f"message:{message_digest}",
             position_id=position_id,
             target_url="/automation/conversations",
         )
@@ -3077,11 +2817,10 @@ async def sync_message(
                 count_failure=True,
             )
     await session.commit()
-    return conversation_read(conversation, [message], crypto).messages[0]
+    return conversation_read(conversation, [message]).messages[0]
 
 
 async def queue_due_followups(session: AsyncSession, settings: Settings) -> dict[str, int]:
-    crypto = EncryptionService.from_settings(settings)
     automation = await session.scalar(
         select(AutomationSettings).where(AutomationSettings.singleton_key == "local")
     )
@@ -3144,13 +2883,7 @@ async def queue_due_followups(session: AsyncSession, settings: Settings) -> dict
             skipped += 1
             continue
         try:
-            thread_id = crypto.decrypt(
-                conversation.encrypted_thread_id,
-                conversation.thread_nonce,
-                record_id=conversation.id,
-                field="thread_id",
-                key_version=conversation.key_version,
-            )
+            thread_id = conversation.thread_id
             await queue_action(
                 session,
                 settings,

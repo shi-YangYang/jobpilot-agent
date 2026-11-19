@@ -10,7 +10,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.schemas import Decision, GoalRead, SearchScope
 from app.automation import service as automation
-from app.automation.crypto import EncryptionService
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.evaluation.ownership import goal_evaluation_allowed
@@ -497,7 +496,6 @@ async def execute_tool(
             # or external permission. Review is linked to the existing business UI.
             item = await automation.create_approval(
                 session,
-                EncryptionService.from_settings(settings),
                 kind="goal_suggestion",
                 source="goal_agent",
                 summary=decision.summary,

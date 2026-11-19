@@ -144,7 +144,7 @@ async def test_attachment_selection_zero_send_and_changed_target(client: AsyncCl
         action = await session.scalar(select(AutomationAction))
         assert action is not None and action.status == "planned"
         conversation_row = await session.get(Conversation, UUID(conversation["id"]))
-        conversation_row.recruiter_hmac = "c" * 64
+        conversation_row.recruiter_digest = "c" * 64
         await session.commit()
         assert (
             await claim_action(session, get_settings(), "synthetic-device", action_id=action.id)

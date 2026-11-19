@@ -6,7 +6,6 @@ services:
     build:
       target: dev
     environment:
-      AUTOMATION_MASTER_KEY: am9icGlsb3Qtc3BlYzAwMi10ZXN0LWtleS0wMDAwMDA=
       LLM_PROVIDER: fake
       LLM_API_KEY: ""
       LLM_BASE_URL: https://provider.invalid

@@ -22,7 +22,7 @@
     "test": "vitest run",
     "test:readonly-capture": "pnpm build && electron ./tests/electron-readonly-capture-smoke.cjs",
     "test:e2e": "playwright test -c playwright.config.ts",
-    "start": "tsc -p tsconfig.json && electron-forge start",
+    "start": "tsc -p tsconfig.json && node ../../scripts/check-desktop-dev-config.cjs && electron-forge start",
     "make": "tsc -p tsconfig.json && electron-forge make"
   },
   "dependencies": {

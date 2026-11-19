@@ -4,7 +4,7 @@ from pathlib import Path
 from alembic import command
 from alembic.config import Config
 
-SCHEMA_VERSION = "sqlite_0003"
+SCHEMA_VERSION = "sqlite_0004"
 
 
 def upgrade_database(database: Path) -> None:
@@ -21,7 +21,12 @@ def upgrade_database(database: Path) -> None:
                 if "alembic_version" not in tables:
                     raise RuntimeError("database_schema_unknown")
                 versions = connection.execute("SELECT version_num FROM alembic_version").fetchall()
-                if versions not in ([(SCHEMA_VERSION,)], [("sqlite_0001",)], [("sqlite_0002",)]):
+                if versions not in (
+                    [(SCHEMA_VERSION,)],
+                    [("sqlite_0001",)],
+                    [("sqlite_0002",)],
+                    [("sqlite_0003",)],
+                ):
                     raise RuntimeError("database_schema_unsupported")
                 if connection.execute("PRAGMA quick_check").fetchone() != ("ok",):
                     raise RuntimeError("database_corrupt")

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import base64
 import hashlib
 import hmac
 import json
@@ -39,24 +38,25 @@ def lock_directory(directory: Path) -> Any:
 def configure(directory: Path) -> dict[str, Any]:
     config_path = directory / "standalone.json"
     if not config_path.exists():
-        if (directory / ".env").exists() or (directory / "jobpilot.sqlite").exists():
+        if (directory / ".env").exists() and not (directory / "jobpilot.sqlite").exists():
             raise RuntimeError("legacy_migration_required")
         config = {
             "schema": 1,
-            "AUTOMATION_MASTER_KEY": base64.b64encode(secrets.token_bytes(32)).decode(),
             "LLM_PROVIDER": "fake",
         }
         with config_path.open("x", encoding="utf8") as stream:
             json.dump(config, stream)
         config_path.chmod(0o600)
     config = json.loads(config_path.read_text())
-    if (
-        config.get("schema") != 1
-        or len(base64.b64decode(config["AUTOMATION_MASTER_KEY"], validate=True)) != 32
-    ):
+    if config.get("schema") != 1:
         raise RuntimeError("runtime_config_invalid")
+    if "AUTOMATION_MASTER_KEY" in config:
+        from app.standalone.model_settings import write_config
+
+        del config["AUTOMATION_MASTER_KEY"]
+        write_config(config_path, config)
     for key, value in config.items():
-        if key == "AUTOMATION_MASTER_KEY" or key.startswith("LLM_"):
+        if key.startswith("LLM_"):
             os.environ[key] = str(value)
     os.environ.update(
         DATABASE_URL="sqlite+aiosqlite:///" + str(directory / "jobpilot.sqlite"),
@@ -73,7 +73,6 @@ async def serve(options: dict[str, Any], directory: Path) -> None:
     import uvicorn
 
     from app.automation.auth import provision_companion_credential
-    from app.automation.service import validate_desktop_encryption_key
     from app.core.config import get_settings
     from app.core.database import SessionFactory
     from app.main import app
@@ -127,7 +126,6 @@ async def serve(options: dict[str, Any], directory: Path) -> None:
         return FileResponse(candidate)
 
     async with SessionFactory() as session:
-        await validate_desktop_encryption_key(session, get_settings())
         token = await provision_companion_credential(
             session,
             get_settings(),

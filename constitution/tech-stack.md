@@ -19,7 +19,7 @@
 - 本地单用户 Electron 桌面应用，不包含注册、登录、账号体系或多租户；
 - 安装包内置 Vue 静态资源、Python/FastAPI 及依赖，使用 SQLite，不要求安装 Docker、Python、Node.js 或 PostgreSQL；
 - FastAPI 只监听 `127.0.0.1`，在同一 Origin 提供静态资源和 `/api`。Electron 通过私有管道及受控 API 管理自有后端，保留专用可见 BOSS 窗口、隔离 Session、托盘和通知；
-- 业务与 LangGraph 检查点分别保存于用户目录的两个 SQLite 文件，配置和加密密钥留在同一私有 runtime 目录；
+- 业务与 LangGraph 检查点分别保存于用户目录的两个 SQLite 文件，模型配置留在同一私有 runtime 目录。按 [DEC-020](../.ai/decisions/DEC-020-local-record-storage.md)，本地业务记录直接保存。
 - Docker/PostgreSQL/Nginx 保留用于开发、既有 CI 和旧数据迁移。开发配置使用 Bind Mount 和热更新，运行镜像仍使用锁定依赖和多阶段构建；旧容器栈仅公开本机 Nginx 端口。
 
 相关决策：[DEC-019](../.ai/decisions/DEC-019-standalone-sqlite-desktop.md)；[DEC-001](../.ai/decisions/DEC-001-local-container-runtime.md) 保留原 MVP 及开发容器背景。
@@ -144,12 +144,12 @@ flowchart LR
 
 ## 配置与数据安全
 
-- 使用 `pydantic-settings` 读取后端配置；桌面启动器从私有 JSON 载入必要环境变量，首次启动生成密钥，检测到旧 `.env` 时先要求迁移；
+- 使用 `pydantic-settings` 读取后端配置。桌面启动器从私有 JSON 加载模型设置，旧数据库按版本升级。
 - 仓库只提交 `.env.example`，真实 `.env` 必须被 Git 忽略；
 - 前端只能查询 Provider 是否已配置，任何 API 都不得返回密钥原文；
 - 示例、测试、文档和 CI 产物只能使用合成数据；
 - 桌面 SQLite 与配置位于 userData，内置迁移工具导出带校验摘要的私有备份，并在临时目录完成数据库/检查点导入后原子发布。旧 PostgreSQL 使用命名 Volume，保留 `pg_dump`/`pg_restore` 入口；
-- PG→SQLite 保留密钥和 Session，迁入后暂停自动化且不重放未知动作；切换后回滚应先导出新数据并恢复到空的兼容 PG，不能覆盖为旧快照而丢失新增记录；
+- PostgreSQL 与 SQLite 间的迁移保留兼容业务记录和 Session，按 Spec 010 清除旧加密记录。迁入后暂停自动化，未知动作不得重放。切换后回滚应先导出新数据并恢复到空的兼容 PostgreSQL 库。
 - 备份默认写入 Git 忽略目录，恢复必须显式指定文件并二次确认；MVP 不运行自动备份服务；
 - 数据模型必须保留导出、修正和删除路径；外部副作用必须 Human-in-the-loop。
 
@@ -160,7 +160,7 @@ flowchart LR
 | 后端单元测试 | pytest，Fake `LLMProvider` | 领域规则、Schema、错误分类和重试边界 |
 | 后端集成测试 | pytest + AnyIO + HTTPX + 真实文件 SQLite / 真实 PostgreSQL | 按产品方言验证 API、事务、迁移、任务状态和 Checkpointer 协作 |
 | 前端单元/组件测试 | Vitest + Vue Test Utils + MSW | 用户可见交互、API 状态、轮询停止和缓存失效 |
-| 端到端测试 | Playwright + packaged Electron/内置后端 + Fake Provider/loopback Fixture；旧 Web 容器栈独立保留 | 岗位发现、评估、受控联系、风险分流、unknown、停止、密文、追溯和删除 |
+| 端到端测试 | Playwright + packaged Electron/内置后端 + Fake Provider/loopback Fixture；旧 Web 容器栈独立保留 | 岗位发现、评估、受控联系、风险分流、unknown、停止、持久化、追溯和删除 |
 | Spec 验收 | 独立验收 Agent | 逐项映射已批准需求与验收标准，签发 PASS/FAIL/BLOCKED |
 
 SQLite 桌面证据与旧 PostgreSQL 证据不能互相替代；跨数据库迁移使用真实数据库和合成数据。真实模型调用仅可作为手动、显式启用的 Smoke Test，不进入普通 CI。

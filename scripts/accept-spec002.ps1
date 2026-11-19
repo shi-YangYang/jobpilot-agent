@@ -16,7 +16,7 @@ $testRoot = Join-Path ([System.IO.Path]::GetTempPath()) $ComposeProject
 $userDataPath = Join-Path $testRoot 'companion-user-data'
 $companionRoot = Join-Path $repoRoot 'apps/desktop'
 $candidateHashFile = Join-Path $companionRoot 'out/SHA256SUMS.txt'
-$ciphertextProbePath = Join-Path $repoRoot 'scripts/sql/spec002-ciphertext-probe.sql'
+$messageProbePath = Join-Path $repoRoot 'scripts/sql/spec002-message-probe.sql'
 $packagedExecutable = Join-Path $companionRoot 'out/JobPilotCompanion-win32-x64/JobPilotCompanion.exe'
 $packagedAsar = Join-Path $companionRoot 'out/JobPilotCompanion-win32-x64/resources/app.asar'
 $resolvedTemp = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath())
@@ -112,7 +112,6 @@ $env:DATABASE_URL = 'postgresql+asyncpg://jobpilot:jobpilot_g4_only@db:5432/jobp
 $env:CHECKPOINT_DATABASE_URL = 'postgresql://jobpilot:jobpilot_g4_only@db:5432/jobpilot?sslmode=disable'
 $env:LLM_PROVIDER = 'fake'
 $env:LLM_API_KEY = ''
-$env:AUTOMATION_MASTER_KEY = 'am9icGlsb3Qtc3BlYzAwMi10ZXN0LWtleS0wMDAwMDA='
 $env:JOBPILOT_BACKEND_ORIGIN = 'http://127.0.0.1:18084'
 $env:JOBPILOT_TEST_USER_DATA = $userDataPath
 $env:JOBPILOT_PACKAGED_EXECUTABLE = $packagedExecutable
@@ -122,10 +121,10 @@ New-Item -ItemType Directory -Force -Path $userDataPath | Out-Null
 Write-Output "Spec 002 G4 started at $($startedAt.ToString('o'))"
 Write-Output "Compose project: $ComposeProject"
 Write-Output "Temporary Companion userData: $userDataPath"
-if (-not (Test-Path -LiteralPath $ciphertextProbePath -PathType Leaf)) {
-    throw "G4 shared ciphertext probe is missing: $ciphertextProbePath"
+if (-not (Test-Path -LiteralPath $messageProbePath -PathType Leaf)) {
+    throw "G4 shared message probe is missing: $messageProbePath"
 }
-$ciphertextProbe = Get-Content -Raw -LiteralPath $ciphertextProbePath
+$messageProbe = Get-Content -Raw -LiteralPath $messageProbePath
 Assert-PackagedCandidate
 
 try {
@@ -147,7 +146,7 @@ try {
 
     Invoke-Compose -ArgumentList @(
         'exec', '-T', 'db', 'psql', '-v', 'ON_ERROR_STOP=1',
-        '-U', 'jobpilot', '-d', 'jobpilot', '-c', $ciphertextProbe
+        '-U', 'jobpilot', '-d', 'jobpilot', '-c', $messageProbe
     )
 
     Invoke-Compose -ArgumentList @(
@@ -158,7 +157,7 @@ try {
 DO $g4$
 BEGIN
     IF (SELECT count(*) FROM conversation_messages) <> 0 THEN
-        RAISE EXCEPTION 'G4 three-level deletion left conversation message ciphertext';
+        RAISE EXCEPTION 'G4 three-level deletion left conversation messages';
     END IF;
 END
 $g4$;

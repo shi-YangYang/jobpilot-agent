@@ -1,0 +1,7 @@
+{
+  "name": "jobpilot-agent",
+  "private": true,
+  "scripts": {
+    "start": "npm --prefix apps/desktop start"
+  }
+}

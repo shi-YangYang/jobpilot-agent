@@ -9,14 +9,14 @@ from fastapi import APIRouter, FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 
-from app.agent import chat  # noqa: F401
+from app.agent import chat as chat  # Register chat routes on the shared agent router.
 from app.agent.router import router as agent_router
 from app.agent.workflow import GoalWorker
 from app.automation.router import companion_router
 from app.automation.router import router as automation_router
-from app.automation.service import recover_expired_actions, validate_desktop_encryption_key
+from app.automation.service import recover_expired_actions
 from app.core.config import get_settings
-from app.core.database import database_ready, engine
+from app.core.database import SessionFactory, database_ready, engine
 from app.core.errors import AppError, ErrorResponse, FieldError, app_error_handler
 from app.evaluation.router import router as evaluation_router
 from app.evaluation.worker import EvaluationWorker
@@ -33,11 +33,6 @@ settings = get_settings()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
-    if settings.desktop_runtime_managed:
-        from app.core.database import SessionFactory
-
-        async with SessionFactory() as session:
-            await validate_desktop_encryption_key(session, settings)
     provider = create_provider(settings)
     worker = EvaluationWorker(settings, provider)
     app.state.worker = worker
@@ -45,11 +40,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     goal_worker = GoalWorker(provider, settings, worker.checkpointer)
     app.state.goal_worker = goal_worker
     await goal_worker.start()
-    if settings.automation_available:
-        from app.core.database import SessionFactory
-
-        async with SessionFactory() as session:
-            await recover_expired_actions(session, settings)
+    async with SessionFactory() as session:
+        await recover_expired_actions(session, settings)
     try:
         yield
     finally:
@@ -106,7 +98,7 @@ api = APIRouter(prefix="/api")
 
 @api.get("/health/live", response_model=HealthRead, tags=["health"])
 async def live() -> HealthRead:
-    return HealthRead(status="ok", automation_available=settings.automation_available)
+    return HealthRead(status="ok", automation_available=True)
 
 
 @api.get(
@@ -123,18 +115,14 @@ async def ready(request: Request) -> HealthRead | JSONResponse:
             status_code=503,
             content={
                 "status": "not_ready",
-                "automation_available": settings.automation_available,
-                "automation_reason": (
-                    None if settings.automation_available else "automation_master_key_missing"
-                ),
+                "automation_available": True,
+                "automation_reason": (None),
             },
         )
     return HealthRead(
         status="ok",
-        automation_available=settings.automation_available,
-        automation_reason=None
-        if settings.automation_available
-        else "automation_master_key_missing",
+        automation_available=True,
+        automation_reason=None,
     )
 
 

@@ -195,14 +195,13 @@ switch ($Gate) {
         $env:POSTGRES_PASSWORD = 'synthetic-contract-only'
         $env:DATABASE_URL = 'postgresql+asyncpg://jobpilot:synthetic-contract-only@db:5432/jobpilot'
         $env:CHECKPOINT_DATABASE_URL = 'postgresql://jobpilot:synthetic-contract-only@db:5432/jobpilot?sslmode=disable'
-        $env:AUTOMATION_MASTER_KEY = 'c3ludGhldGljLWNvbnRyYWN0LWtleS0wMDAwMDAwMDA='
         try {
             $desktopConfig = Invoke-Captured -FilePath 'docker' -ArgumentList @(
                 'compose', '--project-name', 'jobpilot', '--env-file', '.env.desktop.example',
                 '-f', 'compose.desktop.yaml', 'config', '--format', 'json'
             )
         } finally {
-            Remove-Item Env:POSTGRES_PASSWORD,Env:DATABASE_URL,Env:CHECKPOINT_DATABASE_URL,Env:AUTOMATION_MASTER_KEY -ErrorAction SilentlyContinue
+            Remove-Item Env:POSTGRES_PASSWORD,Env:DATABASE_URL,Env:CHECKPOINT_DATABASE_URL -ErrorAction SilentlyContinue
         }
         if ($desktopConfig -match '"build"\s*:') {
             throw 'compose.desktop.yaml must not contain build contexts.'
@@ -255,13 +254,13 @@ switch ($Gate) {
             }
         }
         $packagedTemplate = Get-Content -Raw -LiteralPath (Join-Path $runtimeResourceRoot '.env.desktop.example')
-        foreach ($secretKey in @('POSTGRES_PASSWORD', 'DATABASE_URL', 'CHECKPOINT_DATABASE_URL', 'LLM_API_KEY', 'AUTOMATION_MASTER_KEY')) {
+        foreach ($secretKey in @('POSTGRES_PASSWORD', 'DATABASE_URL', 'CHECKPOINT_DATABASE_URL', 'LLM_API_KEY')) {
             if ($packagedTemplate -match "(?m)^$([regex]::Escape($secretKey))=.+$") {
                 throw "Packaged runtime template contains a non-empty secret: $secretKey"
             }
         }
         $packagedCompose = Get-Content -Raw -LiteralPath (Join-Path $runtimeResourceRoot 'compose.desktop.yaml')
-        foreach ($secretKey in @('POSTGRES_PASSWORD', 'DATABASE_URL', 'CHECKPOINT_DATABASE_URL', 'AUTOMATION_MASTER_KEY')) {
+        foreach ($secretKey in @('POSTGRES_PASSWORD', 'DATABASE_URL', 'CHECKPOINT_DATABASE_URL')) {
             if ($packagedCompose -notmatch "(?m)^\s*$([regex]::Escape($secretKey)):\s*(?<value>[^\r\n]*)$") {
                 throw "Packaged Compose is missing required secret reference: $secretKey"
             }

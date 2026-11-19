@@ -165,10 +165,10 @@ describe("Spec 003 canonical script safety", () => {
       "real-port-conflict-recovers-without-owner-modification",
     );
     expect(desktopE2e).toContain(
-      "synthetic-spec002-correct-key-upgrade-preserves-data",
+      "upgrade-preserves-plain-positions",
     );
     expect(desktopE2e).toContain(
-      "synthetic-spec002-wrong-key-fails-closed-zero-fingerprint-write",
+      "obsolete-config-field-does-not-block-startup",
     );
     expect(desktopE2e).toContain("realBossWrites: 0");
     expect(acceptance).toContain("spec003-g4-evidence.json");

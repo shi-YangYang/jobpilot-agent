@@ -6,7 +6,6 @@ services:
     build:
       target: dev
     environment:
-      AUTOMATION_MASTER_KEY: am9icGlsb3Qtc3BlYzAwMy10ZXN0LWtleS0wMDAwMDA=
       MANUAL_PAIRING_ENABLED: "true"
       LLM_PROVIDER: fake
       LLM_API_KEY: ""

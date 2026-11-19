@@ -24,7 +24,6 @@ const template = [
   "POSTGRES_PASSWORD=",
   "DATABASE_URL=",
   "CHECKPOINT_DATABASE_URL=",
-  "AUTOMATION_MASTER_KEY=",
   "MANUAL_PAIRING_ENABLED=false",
   "",
 ].join("\n");
@@ -35,7 +34,6 @@ const legacyConfig = [
   "POSTGRES_PASSWORD=legacy-password",
   "DATABASE_URL=postgresql+asyncpg://jobpilot:legacy-password@db:5432/jobpilot",
   "CHECKPOINT_DATABASE_URL=postgresql://jobpilot:legacy-password@db:5432/jobpilot?sslmode=disable",
-  `AUTOMATION_MASTER_KEY=${Buffer.from("k".repeat(32)).toString("base64")}`,
   "MANUAL_PAIRING_ENABLED=false",
   "",
 ].join("\n");
@@ -55,7 +53,7 @@ describe("packaged runtime configuration", () => {
     }).not.toThrow();
     const serialized = readFileSync(configPath, "utf8");
     expect(serialized).toContain("MANUAL_PAIRING_ENABLED=false");
-    expect(serialized).not.toMatch(/^AUTOMATION_MASTER_KEY=$/mu);
+    expect(serialized).not.toContain("AUTOMATION_MASTER_KEY");
   });
 
   it("fails closed instead of overwriting an existing incomplete configuration", () => {
@@ -116,30 +114,6 @@ describe("packaged runtime configuration", () => {
     expect(() => {
       importRuntimeConfig(wrongName, configPath);
     }).toThrow("runtime_config_source_invalid");
-  });
-
-  it("rejects an invalid legacy master key without replacing local state", () => {
-    const root = mkdtempSync(
-      path.join(os.tmpdir(), "jobpilot-spec003-runtime-config-"),
-    );
-    const sourcePath = path.join(root, "legacy", ".env");
-    const configPath = path.join(root, "runtime", ".env");
-    mkdirSync(path.dirname(sourcePath), { recursive: true });
-    mkdirSync(path.dirname(configPath), { recursive: true });
-    writeFileSync(
-      sourcePath,
-      legacyConfig.replace(
-        /^AUTOMATION_MASTER_KEY=.*$/mu,
-        "AUTOMATION_MASTER_KEY=invalid",
-      ),
-      "utf8",
-    );
-    writeFileSync(configPath, legacyConfig, "utf8");
-
-    expect(() => {
-      importRuntimeConfig(sourcePath, configPath);
-    }).toThrow("runtime_config_master_key_invalid");
-    expect(readFileSync(configPath, "utf8")).toBe(legacyConfig);
   });
 
   it("uses only absolute existing .env files from JobPilot Compose working directories", () => {

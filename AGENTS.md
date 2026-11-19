@@ -137,7 +137,7 @@ JobPilot-Agent 面向中文软件工程与 AI 工程岗位求职者，提供证�
 - BOSS 使用专用可见窗口、独立持久 Session、沙箱、关闭 Node Integration 和严格 Origin 限制；与产品 WebContents、Session、Preload 保持隔离；
 - 用户亲自登录、处理验证码和风控。不得保存账号密码、读取日常浏览器登录态、导出 Cookie、绕过平台控制或使用后台无头持续抓取；
 - [DEC-016](.ai/decisions/DEC-016-boss-same-origin-readonly-api.md) 仅允许列明的三个 BOSS 同源只读 GET，复用当前专用 Session，校验 Schema、数量与身份，不提供通用代理或写接口；结构、身份、登录态或结果不确定时失败关闭；
-- 消息正文按既有 AES-GCM 方案加密。禁止在代码、测试、日志、报告或安装包保存真实简历、联系方式、消息、JD、令牌、API Key、Cookie 或 userData；示例和验收仅使用合成数据；
+- 按 [DEC-020](.ai/decisions/DEC-020-local-record-storage.md)，本地业务记录直接存储，用户目录及备份沿用私有权限。禁止在代码、测试、日志、报告或安装包保存真实简历、联系方式、消息、JD、令牌、API Key、Cookie 或 userData；示例和验收仅使用合成数据；
 - Electron 只管理自己启动的内置后端；旧 Docker 模式也只管理 JobPilot 自有 Compose project。关闭主窗口进入托盘；显式退出按既有顺序停止新动作、收口在途动作、撤销连接并停止自有服务，保留数据库文件、旧 Volume、配置和 BOSS Session；
 - 正式流程使用自动连接，开发者诊断仅在当次启动参数 `--developer-mode` 下开放，不扩大写权限；
 - 真实 G5 是只读验证；真实 G6 是用户精确授权的单动作 Smoke。历史真实发送不构成再次发送授权，不得为回归测试重复真实发送；

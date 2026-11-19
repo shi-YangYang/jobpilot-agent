@@ -25,7 +25,6 @@ services:
       LLM_BASE_URL: ${LLM_BASE_URL:-https://api.deepseek.com}
       LLM_MODEL: ${LLM_MODEL:-deepseek-v4-flash}
       LLM_API_KEY: ${LLM_API_KEY:-}
-      AUTOMATION_MASTER_KEY: ${AUTOMATION_MASTER_KEY:?AUTOMATION_MASTER_KEY is required}
       MANUAL_PAIRING_ENABLED: "false"
       DESKTOP_RUNTIME_MANAGED: "true"
     depends_on:

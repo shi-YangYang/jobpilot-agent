@@ -11,8 +11,8 @@ function requireElement<T extends Element>(
   return element;
 }
 
+const startup = requireElement("#startup", HTMLElement);
 const message = requireElement("#message", HTMLElement);
-const phase = requireElement("#phase", HTMLElement);
 const retry = requireElement("#retry", HTMLButtonElement);
 const importConfig = requireElement("#import-config", HTMLButtonElement);
 const diagnostics = requireElement("#diagnostics", HTMLButtonElement);
@@ -20,17 +20,18 @@ const quit = requireElement("#quit", HTMLButtonElement);
 const developer = requireElement("#developer", HTMLElement);
 
 function render(state: DesktopState): void {
-  message.textContent =
-    state.phase === "recoverable_error"
-      ? state.safeMessage
-      : "正在打开 JobPilot…";
-  phase.textContent = "";
+  const hasError = state.phase === "recoverable_error";
+  startup.classList.toggle("has-error", hasError);
+  const statusText = hasError
+    ? state.safeMessage || "请退出后重新打开 JobPilot。"
+    : "正在打开 JobPilot…";
+  if (message.textContent !== statusText) message.textContent = statusText;
   retry.hidden = !state.availableActions.includes("retry");
   importConfig.hidden = !state.availableActions.includes(
     "import_legacy_config",
   );
   diagnostics.hidden = !state.availableActions.includes("open_diagnostics");
-  developer.style.display = state.developerMode ? "block" : "none";
+  developer.hidden = !state.developerMode;
 }
 
 retry.addEventListener("click", () => void window.jobpilotDesktop.retryCore());
@@ -42,5 +43,11 @@ diagnostics.addEventListener("click", () => {
 });
 quit.addEventListener("click", () => void window.jobpilotDesktop.quit());
 
-void window.jobpilotDesktop.getState().then(render);
-window.jobpilotDesktop.subscribeState(render);
+let receivedStateEvent = false;
+window.jobpilotDesktop.subscribeState((state) => {
+  receivedStateEvent = true;
+  render(state);
+});
+void window.jobpilotDesktop.getState().then((initialState) => {
+  if (!receivedStateEvent) render(initialState);
+});

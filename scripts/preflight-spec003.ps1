@@ -115,7 +115,6 @@ $desktopProbeEnvironment = @{
     POSTGRES_PASSWORD = 'synthetic-preflight-only'
     DATABASE_URL = 'postgresql+asyncpg://jobpilot:synthetic-preflight-only@db:5432/jobpilot'
     CHECKPOINT_DATABASE_URL = 'postgresql://jobpilot:synthetic-preflight-only@db:5432/jobpilot?sslmode=disable'
-    AUTOMATION_MASTER_KEY = 'c3ludGhldGljLXByZWZsaWdodC1rZXktMDAwMDAwMDA='
 }
 try {
     foreach ($entry in $desktopProbeEnvironment.GetEnumerator()) { Set-Item -Path "Env:$($entry.Key)" -Value $entry.Value }

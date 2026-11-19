@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import contextlib
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated, Any, cast
@@ -18,7 +17,6 @@ from app.automation.auth import (
     require_companion_for_revoke,
     revoke_companion_credential,
 )
-from app.automation.crypto import EncryptionService
 from app.automation.schemas import (
     ActionClaim,
     ActionRead,
@@ -277,12 +275,11 @@ async def list_actions(
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> list[ActionRead]:
-    crypto = EncryptionService.from_settings(settings)
     statement = select(AutomationAction).order_by(AutomationAction.created_at.desc())
     if status_filter:
         statement = statement.where(AutomationAction.status == status_filter)
     rows = (await session.scalars(statement)).all()
-    return [action_read(row, crypto, include_payload=True) for row in rows]
+    return [action_read(row, include_payload=True) for row in rows]
 
 
 @router.post("/actions", response_model=ActionRead | ApprovalRead, status_code=201)
@@ -336,7 +333,6 @@ async def get_timeline(
 ) -> list[TimelineEvent]:
     if await session.get(Position, position_id) is None:
         raise AppError(404, "position_not_found", "未找到该岗位。")
-    crypto = EncryptionService.from_settings(settings)
     events: list[TimelineEvent] = []
 
     platform_positions = (
@@ -403,15 +399,7 @@ async def get_timeline(
         )
     ).all()
     for action in actions:
-        payload: dict[str, Any] | None = None
-        with contextlib.suppress(AppError):
-            payload = crypto.decrypt_json(
-                action.payload_ciphertext,
-                action.payload_nonce,
-                record_id=action.id,
-                field="payload",
-                key_version=action.key_version,
-            )
+        payload = action.payload
         raw_outreach = payload.get("outreach") if payload else None
         outreach = cast(dict[str, Any], raw_outreach) if isinstance(raw_outreach, dict) else None
         raw_message = outreach.get("message") if outreach else None
@@ -426,7 +414,7 @@ async def get_timeline(
                 source_path = claim.get("source_path")
                 if isinstance(source_path, str) and source_path:
                     fact_sources.append(source_path)
-        if actual_content is None and payload is not None:
+        if actual_content is None:
             raw_attachment = payload.get("attachment")
             if isinstance(raw_attachment, dict):
                 attachment = cast(dict[str, Any], raw_attachment)
@@ -457,14 +445,14 @@ async def get_timeline(
         await session.scalars(select(ApprovalItem).where(ApprovalItem.position_id == position_id))
     ).all()
     for approval in approvals:
-        readable = approval_read(approval, crypto)
+        readable = approval_read(approval)
         events.append(
             TimelineEvent(
                 id=f"approval:{approval.id}",
                 type="approval",
                 status=approval.status,
                 occurred_at=approval.decision_at or approval.created_at,
-                safe_summary=readable.summary or "待确认事项无法使用当前本地密钥解密",
+                safe_summary=readable.summary or "暂无摘要",
                 result_code=approval.kind,
             )
         )
@@ -477,16 +465,7 @@ async def get_timeline(
         )
     ).all()
     for message in messages:
-        try:
-            body = crypto.decrypt(
-                message.ciphertext,
-                message.nonce,
-                record_id=message.id,
-                field="body",
-                key_version=message.key_version,
-            )
-        except AppError:
-            body = None
+        body = message.body
         events.append(
             TimelineEvent(
                 id=str(message.id),
@@ -585,7 +564,6 @@ async def list_conversations(
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> list[ConversationRead]:
-    crypto = EncryptionService.from_settings(settings)
     conversations = (
         await session.scalars(select(Conversation).order_by(Conversation.updated_at.desc()))
     ).all()
@@ -598,7 +576,7 @@ async def list_conversations(
                 .order_by(ConversationMessage.platform_time)
             )
         ).all()
-        item = conversation_read(conversation, list(messages), crypto)
+        item = conversation_read(conversation, list(messages))
         if query and not any(message.body and query in message.body for message in item.messages):
             continue
         output.append(item)
@@ -611,7 +589,6 @@ async def get_conversation(
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> ConversationRead:
-    crypto = EncryptionService.from_settings(settings)
     conversation = await session.get(Conversation, conversation_id)
     if conversation is None:
         raise AppError(404, "conversation_not_found", "未找到该沟通记录。")
@@ -622,7 +599,7 @@ async def get_conversation(
             .order_by(ConversationMessage.platform_time)
         )
     ).all()
-    return conversation_read(conversation, list(messages), crypto)
+    return conversation_read(conversation, list(messages))
 
 
 @router.post(
@@ -639,14 +616,7 @@ async def request_attachment_approval(
     conversation = await session.get(Conversation, conversation_id)
     if conversation is None:
         raise AppError(404, "conversation_not_found", "未找到该沟通记录。")
-    crypto = EncryptionService.from_settings(settings)
-    target = crypto.decrypt(
-        conversation.encrypted_thread_id,
-        conversation.thread_nonce,
-        record_id=conversation.id,
-        field="thread_id",
-        key_version=conversation.key_version,
-    )
+    target = conversation.thread_id
     # A new selection replaces prior approvals for this conversation, never sends.
     pending = (
         await session.scalars(
@@ -660,13 +630,7 @@ async def request_attachment_approval(
         )
     ).all()
     for item in pending:
-        data = crypto.decrypt_json(
-            item.payload_ciphertext,
-            item.payload_nonce,
-            record_id=item.id,
-            field="payload",
-            key_version=item.key_version,
-        )
+        data = item.payload
         if data.get("attachment", {}).get("conversation_id") == str(conversation.id):
             item.status = "rejected"
             item.decision_at = now_utc()
@@ -682,13 +646,7 @@ async def request_attachment_approval(
         )
     ).all()
     for action in planned:
-        data = crypto.decrypt_json(
-            action.payload_ciphertext,
-            action.payload_nonce,
-            record_id=action.id,
-            field="payload",
-            key_version=action.key_version,
-        )
+        data = action.payload
         if data.get("attachment", {}).get("conversation_id") == str(conversation.id):
             action.status = "cancelled"
             action.result_code = "attachment_selection_changed"
@@ -705,7 +663,7 @@ async def request_attachment_approval(
                 **payload.model_dump(),
                 recipient_reference=target,
                 conversation_id=conversation.id,
-                recipient_identity=conversation.recruiter_hmac,
+                recipient_identity=conversation.recruiter_digest,
             ),
             logical_period=f"att:{conversation.id.hex}",
         ),
@@ -747,11 +705,10 @@ async def list_approvals(
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> list[ApprovalRead]:
-    crypto = EncryptionService.from_settings(settings)
     rows = (
         await session.scalars(select(ApprovalItem).order_by(ApprovalItem.created_at.desc()))
     ).all()
-    return [approval_read(row, crypto) for row in rows]
+    return [approval_read(row) for row in rows]
 
 
 @router.post("/approvals/{approval_id}/decision", response_model=ApprovalRead)
@@ -771,7 +728,6 @@ async def list_calendar(
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> list[CalendarEventRead]:
-    crypto = EncryptionService.from_settings(settings)
     statement = select(CalendarEvent).order_by(CalendarEvent.start_at)
     if start:
         statement = statement.where(CalendarEvent.end_at >= start.astimezone(UTC))
@@ -792,7 +748,7 @@ async def list_calendar(
                     )
                 )
             )
-        output.append(calendar_read(row, crypto, conflict=conflict))
+        output.append(calendar_read(row, conflict=conflict))
     return output
 
 
@@ -875,7 +831,6 @@ async def list_calendar_agenda(
             )
         )
 
-    crypto = EncryptionService.from_settings(settings)
     approvals = (
         await session.scalars(
             select(ApprovalItem)
@@ -888,7 +843,7 @@ async def list_calendar_agenda(
             continue
         if end and approval.created_at > end.astimezone(UTC):
             continue
-        readable = approval_read(approval, crypto)
+        readable = approval_read(approval)
         output.append(
             CalendarAgendaItem(
                 id=f"user-task:{approval.id}",
@@ -920,13 +875,12 @@ async def cancel_calendar_event(
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> CalendarEventRead:
-    crypto = EncryptionService.from_settings(settings)
     event = await session.get(CalendarEvent, event_id)
     if event is None:
         raise AppError(404, "calendar_event_not_found", "未找到该日程。")
     event.status = "cancelled"
     await session.commit()
-    return calendar_read(event, crypto, conflict=False)
+    return calendar_read(event, conflict=False)
 
 
 @router.get("/notifications", response_model=list[NotificationRead])

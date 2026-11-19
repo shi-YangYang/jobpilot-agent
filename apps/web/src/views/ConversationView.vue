@@ -157,7 +157,7 @@ onMounted(load)
       >
         <div>
           <el-tag type="warning">{{ labelFor(item.kind) }}</el-tag>
-          <p>{{ item.summary ?? '本地密钥无法解密该摘要' }}</p>
+          <p>{{ item.summary }}</p>
         </div>
         <div class="button-row">
           <el-button @click="decide(item, 'rejected')">拒绝</el-button
@@ -196,7 +196,7 @@ onMounted(load)
               >删除此条</el-button
             >
           </div>
-          <p>{{ message.decryptable ? message.body : '本地密钥无法解密这条消息' }}</p>
+          <p>{{ message.body }}</p>
         </div>
         <el-button @click="requestAttachment(conversation)">选择附件</el-button>
         <el-empty v-if="!conversation.messages.length" description="聊天正文已删除" />

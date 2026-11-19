@@ -73,8 +73,6 @@ interface G4Evidence {
   recoveryBlockerPreserved: boolean;
   legacyDataCountBefore: number;
   legacyDataCountAfter: number;
-  correctKeyFingerprintWritten: boolean;
-  wrongKeyFingerprintRemainedNull: boolean;
   bossSessionFiles: number;
 }
 
@@ -468,8 +466,6 @@ test("packaged desktop proves the complete isolated Spec 003 experience", async 
     recoveryBlockerPreserved: false,
     legacyDataCountBefore: 0,
     legacyDataCountAfter: 0,
-    correctKeyFingerprintWritten: false,
-    wrongKeyFingerprintRemainedNull: false,
     bossSessionFiles: 0,
   };
 
@@ -1163,12 +1159,6 @@ test("packaged desktop proves the complete isolated Spec 003 experience", async 
     const upgradeGood = scenarioDirectory(userDataRoot, "upgrade-good");
     copyRuntimeEnvironment(freshUserData, upgradeGood);
     await startDatabase(project, composePath, upgradeGood);
-    await sqlScalar(
-      project,
-      composePath,
-      upgradeGood,
-      "UPDATE automation_settings SET encryption_key_fingerprint = NULL; SELECT 'ok';",
-    );
     evidence.legacyDataCountBefore = Number(
       await sqlScalar(
         project,
@@ -1178,15 +1168,6 @@ test("packaged desktop proves the complete isolated Spec 003 experience", async 
       ),
     );
     expect(evidence.legacyDataCountBefore).toBeGreaterThan(0);
-    expect(
-      await sqlScalar(
-        project,
-        composePath,
-        upgradeGood,
-        "SELECT COALESCE(encryption_key_fingerprint, 'NULL') FROM automation_settings LIMIT 1;",
-      ),
-    ).toBe("NULL");
-
     await withDesktopApplication(
       candidate,
       project,
@@ -1210,67 +1191,29 @@ test("packaged desktop proves the complete isolated Spec 003 experience", async 
         expect(evidence.legacyDataCountAfter).toBe(
           evidence.legacyDataCountBefore,
         );
-        evidence.correctKeyFingerprintWritten = /^[0-9a-f]{64}$/u.test(
-          await sqlScalar(
-            project,
-            composePath,
-            upgradeGood,
-            "SELECT COALESCE(encryption_key_fingerprint, 'NULL') FROM automation_settings LIMIT 1;",
-          ),
-        );
-        expect(evidence.correctKeyFingerprintWritten).toBe(true);
         evidence.scenarios.push(
-          "synthetic-spec002-correct-key-upgrade-preserves-data",
+          "upgrade-preserves-plain-positions",
         );
         await quitThroughBridge(electronOwner, main);
       },
       { writesEnabled: false },
     );
 
-    await startDatabase(project, composePath, upgradeGood);
-    await sqlScalar(
-      project,
-      composePath,
-      upgradeGood,
-      "UPDATE automation_settings SET encryption_key_fingerprint = NULL; SELECT 'ok';",
-    );
-    const upgradeBad = scenarioDirectory(userDataRoot, "upgrade-bad");
-    copyRuntimeEnvironment(freshUserData, upgradeBad);
-    const badEnvironmentPath = runtimeEnvironment(upgradeBad);
-    const badMasterKey = Buffer.alloc(32, 93).toString("base64");
-    const badEnvironment = readFileSync(badEnvironmentPath, "utf8").replace(
-      /^AUTOMATION_MASTER_KEY=.*$/mu,
-      `AUTOMATION_MASTER_KEY=${badMasterKey}`,
-    );
-    writeFileSync(badEnvironmentPath, badEnvironment, {
-      encoding: "utf8",
-      mode: 0o600,
-    });
+    const legacyConfigCopy = scenarioDirectory(userDataRoot, "upgrade-with-obsolete-field");
+    copyRuntimeEnvironment(freshUserData, legacyConfigCopy);
+    const legacyEnv = runtimeEnvironment(legacyConfigCopy);
+    writeFileSync(legacyEnv, readFileSync(legacyEnv, "utf8") + "\nAUTOMATION_MASTER_KEY=obsolete\n");
 
     await withDesktopApplication(
       candidate,
       project,
-      upgradeBad,
+      legacyConfigCopy,
       fixture,
       async (electronOwner) => {
         evidence.packagedExecutions += 1;
         const electronApp = electronOwner.application;
         const main = await electronApp.firstWindow();
-        await expect
-          .poll(() => state(main), { timeout: 150_000 })
-          .toMatchObject({
-            phase: "recoverable_error",
-            backendReady: false,
-            desktopConnected: false,
-          });
-        evidence.wrongKeyFingerprintRemainedNull =
-          (await sqlScalar(
-            project,
-            composePath,
-            upgradeGood,
-            "SELECT COALESCE(encryption_key_fingerprint, 'NULL') FROM automation_settings LIMIT 1;",
-          )) === "NULL";
-        expect(evidence.wrongKeyFingerprintRemainedNull).toBe(true);
+        await waitForReady(main);
         expect(
           Number(
             await sqlScalar(
@@ -1282,7 +1225,7 @@ test("packaged desktop proves the complete isolated Spec 003 experience", async 
           ),
         ).toBe(evidence.legacyDataCountBefore);
         evidence.scenarios.push(
-          "synthetic-spec002-wrong-key-fails-closed-zero-fingerprint-write",
+          "obsolete-config-field-does-not-block-startup",
         );
         await quitThroughBridge(electronOwner, main);
       },

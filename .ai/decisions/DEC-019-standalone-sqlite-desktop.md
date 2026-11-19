@@ -7,6 +7,7 @@ deciders:
   - user
 related_specs:
   - spec-006
+amended_by: [DEC-020]
 ---
 
 # DEC-019：独立桌面运行

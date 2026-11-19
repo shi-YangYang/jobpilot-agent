@@ -1,6 +1,6 @@
 """Offline portable migration. Source writes must be stopped before export.
 
-Backups contain encryption keys: never log their contents or publish them.
+Backups contain private business data and model configuration.
 Import builds and validates a whole directory, then renames it atomically.
 Reverse restore only accepts an empty, migrated PostgreSQL database.
 """
@@ -23,21 +23,27 @@ from uuid import UUID, uuid4
 
 from dotenv import dotenv_values
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
-from sqlalchemy import JSON, Text, bindparam, select, text, type_coerce, update
+from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app import models  # noqa: F401
-from app.agent.storage import GoalJSON, GoalText
 from app.core.checkpoints import checkpoint_context
 from app.core.database import Base
+from app.core.first_release_migration import (
+    GOAL_FIELDS,
+    LEGACY_ENCRYPTED_TABLES,
+    contains_sealed_goal_field,
+)
 from app.core.sqlite_migrations import SCHEMA_VERSION, upgrade_database
 
 _MODELS = models
 
-PG_VERSION = "0009_agent_chat"
+PG_VERSION = "0010_first_release"
+ENCRYPTED_CHAT_VERSIONS = {"0009_agent_chat", "sqlite_0003"}
 PRE_CHAT_VERSIONS = {"0008_goal_agent", "sqlite_0002"}
 LEGACY_VERSIONS = {"0007_archived_source", "sqlite_0001"}
-AGENT_TABLES = {"agent_goals", "agent_operations", "agent_messages"}
+AGENT_TABLES = set(GOAL_FIELDS)
+LOCAL_AUTH_TABLES = {"companion_credentials", "companion_access_tokens", "pairing_codes"}
 
 
 def pack(value: Any) -> Any:
@@ -76,11 +82,6 @@ def config_from(path: Path) -> dict[str, Any]:
     config: dict[str, Any] = (
         json.loads(path.read_text()) if path.suffix == ".json" else dict(dotenv_values(path))
     )
-    if (
-        not config.get("AUTOMATION_MASTER_KEY")
-        or len(base64.b64decode(config["AUTOMATION_MASTER_KEY"], validate=True)) != 32
-    ):
-        raise ValueError("migration_key_required")
     return config
 
 
@@ -103,32 +104,39 @@ async def export_bundle(config_path: Path, destination: Path) -> None:
     engine = create_async_engine(url)
     payload: dict[str, Any] = {
         "format": 1,
-        "tables": {},
+        "tables": {name: [] for name in LOCAL_AUTH_TABLES},
         "checkpoints": [],
-        "config": {
-            key: value
-            for key, value in config.items()
-            if key == "AUTOMATION_MASTER_KEY" or key.startswith("LLM_")
-        },
+        "config": {key: value for key, value in config.items() if key.startswith("LLM_")},
     }
     serde = JsonPlusSerializer()
     try:
         async with engine.begin() as connection:
             version = await connection.scalar(text("SELECT version_num FROM alembic_version"))
-            if version not in {PG_VERSION, SCHEMA_VERSION, *LEGACY_VERSIONS, *PRE_CHAT_VERSIONS}:
+            if version not in {
+                PG_VERSION,
+                SCHEMA_VERSION,
+                *LEGACY_VERSIONS,
+                *PRE_CHAT_VERSIONS,
+                *ENCRYPTED_CHAT_VERSIONS,
+            }:
                 raise ValueError("source_version_unsupported")
             payload["source_version"] = version
+            legacy = version not in (PG_VERSION, SCHEMA_VERSION)
             tables = [
                 table
                 for table in Base.metadata.sorted_tables
                 if (version not in LEGACY_VERSIONS or table.name not in AGENT_TABLES)
                 and (version not in PRE_CHAT_VERSIONS or table.name != "agent_messages")
+                and table.name not in LOCAL_AUTH_TABLES
             ]
             if engine.dialect.name == "postgresql":
                 names = [table.name for table in tables]
                 names += ["checkpoints", "checkpoint_writes", "checkpoint_blobs"]
                 await connection.execute(text("LOCK TABLE " + ", ".join(names) + " IN SHARE MODE"))
             for table in tables:
+                if legacy and table.name in LEGACY_ENCRYPTED_TABLES:
+                    payload["tables"][table.name] = []
+                    continue
                 columns = [
                     c
                     for c in table.columns
@@ -138,12 +146,6 @@ async def export_bundle(config_path: Path, destination: Path) -> None:
                         and table.name == "agent_goals"
                         and c.name in {"title", "message_sequence", "chat_enabled"}
                     )
-                ]
-                columns = [
-                    type_coerce(c, Text() if isinstance(c.type, GoalText) else JSON()).label(c.name)
-                    if isinstance(c.type, (GoalText, GoalJSON))
-                    else c
-                    for c in columns
                 ]
                 rows = (await connection.execute(select(*columns))).mappings().all()
                 payload["tables"][table.name] = [pack(dict(row)) for row in rows]
@@ -158,6 +160,7 @@ async def export_bundle(config_path: Path, destination: Path) -> None:
                     }
                     kind, blob = serde.dumps_typed(data)
                     payload["checkpoints"].append([kind, base64.b64encode(blob).decode()])
+        normalize_bundle(payload)
         body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
         envelope = {
             "sha256": hashlib.sha256(body).hexdigest(),
@@ -178,6 +181,19 @@ def read_bundle(source: Path) -> dict[str, Any]:
     if hashlib.sha256(body).hexdigest() != envelope["sha256"]:
         raise ValueError("backup_checksum_invalid")
     payload = json.loads(body)
+    normalize_bundle(payload)
+    return payload
+
+
+def normalize_bundle(payload: dict[str, Any]) -> None:
+    version = payload.get("source_version")
+    legacy = version in {None, *PRE_CHAT_VERSIONS, *LEGACY_VERSIONS, *ENCRYPTED_CHAT_VERSIONS}
+    if not legacy and version not in {PG_VERSION, SCHEMA_VERSION}:
+        raise ValueError("source_version_unsupported")
+    for name in LOCAL_AUTH_TABLES:
+        payload["tables"][name] = []
+    if legacy:
+        payload["config"].pop("AUTOMATION_MASTER_KEY", None)
     expected = set(Base.metadata.tables)
     if set(payload["tables"]) == expected - AGENT_TABLES and payload.get("source_version") in {
         None,
@@ -188,18 +204,57 @@ def read_bundle(source: Path) -> dict[str, Any]:
         payload["tables"].setdefault("agent_messages", [])
     if payload["format"] != 1 or set(payload["tables"]) != expected:
         raise ValueError("backup_schema_invalid")
-    if len(base64.b64decode(payload["config"]["AUTOMATION_MASTER_KEY"], validate=True)) != 32:
-        raise ValueError("migration_key_required")
-    return payload
+    if legacy:
+        discard_legacy_records(payload["tables"])
+
+
+def discard_legacy_records(tables: dict[str, Any]) -> None:
+    """Apply the first-release reset to an old portable backup, without a key."""
+    for name in LEGACY_ENCRYPTED_TABLES:
+        tables[name] = []
+
+    for name in GOAL_FIELDS:
+        tables[name] = [
+            item for item in tables[name] if not contains_sealed_goal_field(name, unpack(item))
+        ]
+    goals = {unpack(item)["id"] for item in tables["agent_goals"]}
+    for name in ("agent_messages", "agent_operations"):
+        tables[name] = [item for item in tables[name] if unpack(item)["goal_id"] in goals]
+    for name in ("evaluation_jobs", "search_tasks"):
+        kept: list[Any] = []
+        for item in tables[name]:
+            row = unpack(item)
+            if row.get("agent_goal_id") is not None and row["agent_goal_id"] not in goals:
+                row["agent_goal_id"] = None
+                if name == "search_tasks":
+                    row["enabled"] = False
+                elif row.get("status") in ("queued", "running"):
+                    row.update(
+                        status="failed", error_code="storage_upgrade", error_summary="原目标已清除"
+                    )
+            kept.append(pack(row))
+        tables[name] = kept
+    runs: list[Any] = []
+    for item in tables["automation_runs"]:
+        row = unpack(item)
+        if row.get("agent_goal_id") not in goals:
+            row["agent_goal_id"] = None
+        if row["status"] in ("planned", "running"):
+            row.update(status="stopped", stop_reason="storage_upgrade")
+        runs.append(pack(row))
+    tables["automation_runs"] = runs
+    tables["notifications"] = [
+        item
+        for item in tables["notifications"]
+        if not unpack(item)["dedupe_key"].startswith(
+            ("message:", "calendar:", "approval:", "action:", "follow-up:")
+        )
+    ]
 
 
 async def load_payload(payload: dict[str, Any], url: str, checkpoint_url: str) -> None:
-    from app.automation.crypto import EncryptionService
     from app.core.config import Settings
 
-    crypto = EncryptionService.from_settings(
-        Settings(automation_master_key=payload["config"]["AUTOMATION_MASTER_KEY"])
-    )
     engine = create_async_engine(url)
     try:
         async with engine.begin() as connection:
@@ -230,11 +285,7 @@ async def load_payload(payload: dict[str, Any], url: str, checkpoint_url: str) -
                         row.setdefault("message_sequence", 0)
                         row.setdefault("chat_enabled", False)
                     if table.name == "automation_settings":
-                        expected = row.get("encryption_key_fingerprint")
-                        if expected and expected != crypto.identifier_hmac(
-                            "desktop-runtime-encryption-key-v1"
-                        ):
-                            raise ValueError("migration_key_mismatch")
+                        row.pop("encryption_key_fingerprint", None)
                         row["enabled"] = False
                         row["emergency_stopped"] = True
                     if table.name == "automation_actions" and row["status"] in (
@@ -251,19 +302,7 @@ async def load_payload(payload: dict[str, Any], url: str, checkpoint_url: str) -
                             error_code="migration_interrupted",
                             error_summary="迁移前的评估已停止，请手动重试。",
                         )
-                    values = {
-                        key: bindparam(
-                            key,
-                            value,
-                            type_=Text()
-                            if isinstance(cast(Any, table.c[key]).type, GoalText)
-                            else JSON(),
-                        )
-                        if isinstance(cast(Any, table.c[key]).type, (GoalText, GoalJSON))
-                        else value
-                        for key, value in row.items()
-                    }
-                    await connection.execute(table.insert().values(**values))
+                    await connection.execute(table.insert().values(**row))
             for position_id, job_id in latest_jobs:
                 await connection.execute(
                     update(models.Position)
@@ -279,17 +318,10 @@ async def load_payload(payload: dict[str, Any], url: str, checkpoint_url: str) -
                 and (await connection.execute(text("PRAGMA foreign_key_check"))).first()
             ):
                 raise ValueError("migration_foreign_key_invalid")
-        from app.automation.service import emergency_stop, validate_desktop_encryption_key
+        from app.automation.service import emergency_stop
 
         async with async_sessionmaker(engine, expire_on_commit=False)() as session:
-            await validate_desktop_encryption_key(
-                session, Settings(automation_master_key=payload["config"]["AUTOMATION_MASTER_KEY"])
-            )
-            await emergency_stop(
-                session,
-                Settings(automation_master_key=payload["config"]["AUTOMATION_MASTER_KEY"]),
-                True,
-            )
+            await emergency_stop(session, Settings(), True)
         # These files live in an unpublished staging directory until both succeed.
         serde = JsonPlusSerializer()
         async with checkpoint_context(checkpoint_url) as saver:
@@ -352,8 +384,6 @@ async def restore_pg(source: Path, config_path: Path) -> None:
     if config.get("schema") == 1:
         raise ValueError("postgres_target_required")
     payload = read_bundle(source)
-    if payload["config"]["AUTOMATION_MASTER_KEY"] != config["AUTOMATION_MASTER_KEY"]:
-        raise ValueError("target_key_mismatch")
     engine = create_async_engine(config["DATABASE_URL"])
     try:
         async with engine.connect() as connection:

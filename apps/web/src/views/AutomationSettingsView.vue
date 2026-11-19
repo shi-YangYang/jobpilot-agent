@@ -128,7 +128,6 @@ const missing = computed(() => {
     values.push('参与找岗的条件')
   if (!templates.value.some((template) => template.enabled && template.approved))
     values.push('已批准首条消息模板')
-  if (settings.value && !settings.value.automation_available) values.push('本地加密密钥')
   return values
 })
 

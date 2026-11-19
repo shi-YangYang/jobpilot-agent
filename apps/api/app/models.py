@@ -199,7 +199,6 @@ class AutomationSettings(Base):
     run_action_limit: Mapped[int] = mapped_column(Integer, default=20)
     run_duration_seconds: Mapped[int] = mapped_column(Integer, default=1800)
     policy_version: Mapped[int] = mapped_column(Integer, default=1)
-    encryption_key_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now, onupdate=utc_now)
 
@@ -227,17 +226,15 @@ class SearchTask(Base):
 
 class PlatformPosition(Base):
     __tablename__ = "platform_positions"
-    __table_args__ = (UniqueConstraint("platform", "external_id_hmac"),)
+    __table_args__ = (UniqueConstraint("platform", "external_id_digest"),)
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     position_id: Mapped[UUID] = mapped_column(
         ForeignKey("positions.id", ondelete="CASCADE"), index=True
     )
     platform: Mapped[str] = mapped_column(String(40))
-    external_id_hmac: Mapped[str] = mapped_column(String(64))
-    encrypted_external_id: Mapped[str] = mapped_column(Text)
-    external_id_nonce: Mapped[str] = mapped_column(String(32))
-    key_version: Mapped[int] = mapped_column(Integer, default=1)
+    external_id_digest: Mapped[str] = mapped_column(String(64))
+    external_id: Mapped[str] = mapped_column(Text)
     source_url: Mapped[str] = mapped_column(Text)
     source_task_ids: Mapped[list[str]] = mapped_column(JSON_VALUE, default=list)
     first_discovered_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
@@ -256,9 +253,7 @@ class JobVersion(Base):
         ForeignKey("evaluation_jobs.id", ondelete="SET NULL"), nullable=True
     )
     content_hash: Mapped[str] = mapped_column(String(64))
-    ciphertext: Mapped[str] = mapped_column(Text)
-    nonce: Mapped[str] = mapped_column(String(32))
-    key_version: Mapped[int] = mapped_column(Integer, default=1)
+    jd_text: Mapped[str] = mapped_column(Text)
     captured_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
 
 
@@ -280,20 +275,17 @@ class MessageTemplate(Base):
 
 class Conversation(Base):
     __tablename__ = "conversations"
-    __table_args__ = (UniqueConstraint("platform", "external_thread_hmac"),)
+    __table_args__ = (UniqueConstraint("platform", "external_thread_digest"),)
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     position_id: Mapped[UUID] = mapped_column(
         ForeignKey("positions.id", ondelete="CASCADE"), index=True
     )
     platform: Mapped[str] = mapped_column(String(40))
-    external_thread_hmac: Mapped[str] = mapped_column(String(64))
-    encrypted_thread_id: Mapped[str] = mapped_column(Text)
-    thread_nonce: Mapped[str] = mapped_column(String(32))
-    recruiter_hmac: Mapped[str] = mapped_column(String(64))
-    encrypted_recruiter_metadata: Mapped[str] = mapped_column(Text)
-    recruiter_nonce: Mapped[str] = mapped_column(String(32))
-    key_version: Mapped[int] = mapped_column(Integer, default=1)
+    external_thread_digest: Mapped[str] = mapped_column(String(64))
+    thread_id: Mapped[str] = mapped_column(Text)
+    recruiter_digest: Mapped[str] = mapped_column(String(64))
+    recruiter_metadata: Mapped[dict[str, Any]] = mapped_column(JSON_VALUE)
     status: Mapped[str] = mapped_column(String(32), default="active")
     auto_reply_failures: Mapped[int] = mapped_column(Integer, default=0)
     follow_up_sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
@@ -303,20 +295,18 @@ class Conversation(Base):
 
 class ConversationMessage(Base):
     __tablename__ = "conversation_messages"
-    __table_args__ = (UniqueConstraint("conversation_id", "external_message_hmac"),)
+    __table_args__ = (UniqueConstraint("conversation_id", "external_message_digest"),)
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     conversation_id: Mapped[UUID] = mapped_column(
         ForeignKey("conversations.id", ondelete="CASCADE"), index=True
     )
-    external_message_hmac: Mapped[str] = mapped_column(String(64))
+    external_message_digest: Mapped[str] = mapped_column(String(64))
     sender: Mapped[str] = mapped_column(String(32))
     direction: Mapped[str] = mapped_column(String(16))
     platform_time: Mapped[datetime] = mapped_column(UTCDateTime())
     synced_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
-    ciphertext: Mapped[str] = mapped_column(Text)
-    nonce: Mapped[str] = mapped_column(String(32))
-    key_version: Mapped[int] = mapped_column(Integer, default=1)
+    body: Mapped[str] = mapped_column(Text)
     intent: Mapped[str | None] = mapped_column(String(80), nullable=True)
     status: Mapped[str] = mapped_column(String(32), default="synced")
 
@@ -385,13 +375,11 @@ class AutomationAction(Base):
         ForeignKey("evaluation_jobs.id", ondelete="SET NULL"), nullable=True, index=True
     )
     kind: Mapped[str] = mapped_column(String(40))
-    target_hmac: Mapped[str] = mapped_column(String(64))
+    target_digest: Mapped[str] = mapped_column(String(64))
     idempotency_key: Mapped[str] = mapped_column(String(128), unique=True)
     trigger_source: Mapped[str] = mapped_column(String(80))
     policy_snapshot: Mapped[dict[str, Any]] = mapped_column(JSON_VALUE, default=dict)
-    payload_ciphertext: Mapped[str] = mapped_column(Text)
-    payload_nonce: Mapped[str] = mapped_column(String(32))
-    key_version: Mapped[int] = mapped_column(Integer, default=1)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON_VALUE)
     status: Mapped[str] = mapped_column(String(32), default="planned", index=True)
     lease_owner: Mapped[str | None] = mapped_column(String(120), nullable=True)
     lease_expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
@@ -414,11 +402,8 @@ class ApprovalItem(Base):
     related_action_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("automation_actions.id", ondelete="SET NULL"), nullable=True
     )
-    summary_ciphertext: Mapped[str] = mapped_column(Text)
-    payload_ciphertext: Mapped[str] = mapped_column(Text)
-    summary_nonce: Mapped[str] = mapped_column(String(32))
-    payload_nonce: Mapped[str] = mapped_column(String(32))
-    key_version: Mapped[int] = mapped_column(Integer, default=1)
+    summary: Mapped[str] = mapped_column(Text)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON_VALUE)
     status: Mapped[str] = mapped_column(String(24), default="pending", index=True)
     decision_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
@@ -436,9 +421,7 @@ class CalendarEvent(Base):
     start_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     end_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     timezone: Mapped[str] = mapped_column(String(80))
-    details_ciphertext: Mapped[str] = mapped_column(Text)
-    nonce: Mapped[str] = mapped_column(String(32))
-    key_version: Mapped[int] = mapped_column(Integer, default=1)
+    details: Mapped[dict[str, Any]] = mapped_column(JSON_VALUE)
     supersedes_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("calendar_events.id", ondelete="SET NULL"), nullable=True
     )
@@ -486,6 +469,16 @@ class CompanionCredential(Base):
     last_seen_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
 
+class CompanionAccessToken(Base):
+    __tablename__ = "companion_access_tokens"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    credential_id: Mapped[UUID] = mapped_column(
+        ForeignKey("companion_credentials.id", ondelete="CASCADE")
+    )
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime(), index=True)
+
+
 class ConnectorStatus(Base):
     __tablename__ = "connector_status"
 
@@ -509,9 +502,6 @@ class CompanionEvent(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
 
 
-from app.agent.storage import GoalJSON, GoalText  # noqa: E402
-
-
 class AgentGoal(Base):
     __tablename__ = "agent_goals"
     __table_args__ = (
@@ -524,23 +514,21 @@ class AgentGoal(Base):
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     active_slot: Mapped[str | None] = mapped_column(String(20), nullable=True)
-    title: Mapped[str] = mapped_column(GoalText("title"), default="")
+    title: Mapped[str] = mapped_column(Text, default="")
     message_sequence: Mapped[int] = mapped_column(Integer, default=0)
     chat_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
-    text: Mapped[str] = mapped_column(GoalText("goal_text"))
+    text: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(32), default="ready", index=True)
     version: Mapped[int] = mapped_column(Integer, default=1)
     sequence: Mapped[int] = mapped_column(Integer, default=0)
     rounds: Mapped[int] = mapped_column(Integer, default=0)
-    plan: Mapped[dict[str, Any]] = mapped_column(GoalJSON("plan"), default=dict)
-    feedback: Mapped[list[dict[str, Any]]] = mapped_column(GoalJSON("feedback"), default=list)
-    observations: Mapped[list[dict[str, Any]]] = mapped_column(
-        GoalJSON("observations"), default=list
-    )
+    plan: Mapped[dict[str, Any]] = mapped_column(JSON_VALUE, default=dict)
+    feedback: Mapped[list[dict[str, Any]]] = mapped_column(JSON_VALUE, default=list)
+    observations: Mapped[list[dict[str, Any]]] = mapped_column(JSON_VALUE, default=list)
     position_ids: Mapped[list[str]] = mapped_column(JSON_VALUE, default=list)
     search_authorized: Mapped[bool] = mapped_column(Boolean, default=False)
-    summary: Mapped[str] = mapped_column(GoalText("summary"), default="正在整理目标")
-    waiting_reason: Mapped[str | None] = mapped_column(GoalText("waiting_reason"), nullable=True)
+    summary: Mapped[str] = mapped_column(Text, default="正在整理目标")
+    waiting_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     pending_ref: Mapped[str | None] = mapped_column(String(100), nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
 
@@ -557,7 +545,7 @@ class AgentOperation(Base):
     status: Mapped[str] = mapped_column(String(32), default="reserved")
     action: Mapped[str | None] = mapped_column(String(40), nullable=True)
     signature: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    request: Mapped[dict[str, Any]] = mapped_column(GoalJSON("request"), default=dict)
+    request: Mapped[dict[str, Any]] = mapped_column(JSON_VALUE, default=dict)
     reference: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
 
@@ -574,7 +562,7 @@ class AgentMessage(Base):
     sequence: Mapped[int] = mapped_column(Integer)
     request_id: Mapped[str] = mapped_column(String(100))
     role: Mapped[str] = mapped_column(String(20))
-    body: Mapped[str] = mapped_column(GoalText("message"))
+    body: Mapped[str] = mapped_column(Text)
     intent: Mapped[str | None] = mapped_column(String(30), nullable=True)
     position_id: Mapped[UUID | None] = mapped_column(nullable=True)
     context_valid: Mapped[bool] = mapped_column(Boolean, default=True)

@@ -20,7 +20,6 @@ os.environ["LLM_PROVIDER"] = "fake"
 os.environ["LLM_API_KEY"] = ""
 os.environ["LLM_BASE_URL"] = "https://provider.invalid"
 os.environ.setdefault("JOB_POLL_INTERVAL_SECONDS", "0.05")
-os.environ.setdefault("AUTOMATION_MASTER_KEY", "am9icGlsb3Qtc3BlYzAwMi10ZXN0LWtleS0wMDAwMDA=")
 os.environ.setdefault("MANUAL_PAIRING_ENABLED", "true")
 
 if sys.platform == "win32":
@@ -68,7 +67,7 @@ async def clean_business_data() -> AsyncIterator[None]:
     async with SessionFactory() as session:
         await session.execute(
             text(
-                "TRUNCATE TABLE companion_events, connector_status, companion_credentials, "
+                "TRUNCATE TABLE agent_operations, agent_messages, agent_goals, companion_events, connector_status, companion_credentials, "
                 "pairing_codes, notifications, calendar_events, approval_items, "
                 "automation_actions, automation_llm_usages, conversation_messages, "
                 "conversations, job_versions, "

@@ -15,7 +15,7 @@
 
 当前提供 **macOS Apple Silicon（arm64）DMG**。打开 `JobPilotCompanion.dmg`，将应用拖入“应用程序”后启动；无需另外安装 Docker、Python、Node.js 或数据库。应用会自动启动内置服务并打开首页。
 
-本机构建产物位于 `apps/desktop/out/make/JobPilotCompanion.dmg`，约 159 MB，App 约 369 MB，尚未公开发布。当前安装包未进行 Developer ID 签名和公证；已在本机 macOS 26.4 验证，其他 Mac 尚未实测。Windows 独立版后续单独交付。
+本机构建产物位于 `apps/desktop/out/make/JobPilotCompanion.dmg`，约 156 MB，App 约 359 MB，尚未公开发布。当前安装包未进行 Developer ID 签名和公证；已在本机 macOS 26.4 验证，其他 Mac 尚未实测。Windows 独立版后续单独交付。
 
 首次启动使用演示模式，返回合成分析。要接入真实模型，展开“设置”菜单，进入“模型”，选择“真实模型（OpenAI-compatible）”。填写服务地址和 API Key，点击“获取模型”并选择模型 ID，测试连接后保存；再从托盘完全退出并重新启动。
 
@@ -34,7 +34,9 @@
 
 ## 数据与备份
 
-数据保存在 `~/Library/Application Support/JobPilot Companion/`；`runtime/` 内是业务数据库、工作流检查点和配置，BOSS Session 单独保存。升级应用不要删除此目录或更换加密密钥。
+数据保存在 `~/Library/Application Support/JobPilot Companion/`。业务数据库、工作流检查点和配置位于 `runtime/`，BOSS 登录会话单独保存。新版直接在本地数据库保存聊天和岗位内容，能够读取数据库或备份的人也能读取这些记录。
+
+从此前的试用版首次升级时，程序会删除旧版按业务主密钥加密的聊天、自动化记录及相关依赖，保留可以独立使用的岗位、个人资料和设置。以后重启会保留新版写入的记录。
 
 旧 Docker 版需要先备份并迁移 PostgreSQL 数据，新版检测到旧配置时会提示迁移，不会静默创建空库。本机旧数据已经迁入 SQLite；旧数据库卷、配置和备份保留，迁入后求职助手暂停。
 
@@ -47,7 +49,7 @@
   --bundle "$HOME/jobpilot-backup.json" --source-stopped
 ```
 
-备份包含密钥，应私密保存；每次使用新文件名。迁移和回滚步骤见 [Spec 006](specs/spec-006-standalone-desktop/spec.md#数据迁移与回滚)。旧 PostgreSQL 的 `scripts/backup.sh`、`scripts/restore.sh` 不用于 SQLite。
+备份可能包含聊天正文、个人资料和模型凭证，请私密保存并使用新的文件名。旧 PostgreSQL 的 `scripts/backup.sh`、`scripts/restore.sh` 仅适用于 PostgreSQL。
 
 ## 开发与维护
 
@@ -64,7 +66,9 @@
 
 源码工具链为 Node.js `24.13.0`、pnpm `11.20.0`、Python `3.13` 和 uv，依赖以锁文件为准。独立桌面构建与隔离验证入口为 `scripts/spec006.py`，通过 `--python` 指定已安装项目依赖的 Python 环境；详细命令见 [Spec 006 构建与维护](specs/spec-006-standalone-desktop/spec.md#构建与维护)。
 
-Docker/PostgreSQL 保留用于开发、既有 CI 和旧数据迁移。开发者可复制 `.env.example` 为 `.env`，配置独立加密密钥和模型后，在仓库根目录运行：
+桌面开发版使用 Docker Desktop。安装 `apps/desktop` 的依赖并启动 Docker Desktop 后，在项目根目录运行 `npm start`。首次启动会从 `.env.example` 创建 `.env`。已有 `.env` 时直接使用其中的配置，包括自定义的 PostgreSQL 连接。
+
+单独开发 Web 和后端时，可在项目根目录管理 Docker Compose 服务：
 
 ```sh
 docker compose up -d --build
@@ -78,7 +82,7 @@ Web 默认位于 [127.0.0.1:8080](http://127.0.0.1:8080)，与正常桌面共用
 
 ## 项目状态
 
-[Spec 001～009](specs/README.md) 已完成岗位评估、受控自动化、统一桌面体验、目录重组、产品瘦身、无 Docker 的 Mac 独立桌面、目标驱动 Agent、设置拆分和独立聊天。[Spec 009 交付结果](specs/spec-009-agent-chat/spec.md#交付结果) 记录多轮对话、功能菜单、持久化及布局检查；本机 App/DMG 已更新。
+[功能规格](specs/README.md) 收录岗位评估、受控自动化、独立桌面和 Agent 聊天等已交付功能。当前版本已移除业务主密钥，本机 App 和 DMG 已更新。[数据升级说明](specs/spec-010-remove-automation-master-key/spec.md#交付结果)
 
 仓库保留真实 BOSS 只读验证与单动作授权 Smoke 的历史证据；平台页面可能变化，历史通过不代表当前兼容性已重新验证。本次 Agent 与模型设置验收使用合成数据及本机兼容模型服务，没有真实 BOSS 发送或 DeepSeek 在线调用。
 

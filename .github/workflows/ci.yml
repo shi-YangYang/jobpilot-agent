@@ -20,7 +20,6 @@ jobs:
       - name: Create local configuration
         run: |
           cp .env.example .env
-          echo 'AUTOMATION_MASTER_KEY=am9icGlsb3Qtc3BlYzAwMi10ZXN0LWtleS0wMDAwMDA=' >> .env
 
       - name: Build development toolchain and start PostgreSQL
         run: |

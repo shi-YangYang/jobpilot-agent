@@ -10,95 +10,118 @@
     <title>JobPilot</title>
     <style>
       :root {
-        font-family: "Microsoft YaHei", sans-serif;
-        color: #243247;
-        background: #f6f8fb;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+        color: #293952;
+        background: #f8faff;
       }
       body {
+        box-sizing: border-box;
         min-height: 100vh;
         margin: 0;
+        padding: 32px 24px;
         display: grid;
         place-items: center;
+        background: radial-gradient(ellipse at center, #fff 10%, transparent 72%);
       }
       main {
-        width: min(620px, calc(100vw - 48px));
-        padding: 36px;
-        border: 1px solid #e6eaf0;
-        border-radius: 10px;
-        background: #fff;
-        box-shadow: none;
+        width: min(100%, 30rem);
+        text-align: center;
       }
-      .eyebrow {
-        color: #3067d6;
-        font-weight: 700;
-        letter-spacing: 0.12em;
+      .plane {
+        position: relative;
+        width: 66px;
+        height: 60px;
+        margin: 0 auto 20px;
+        background: #275bce;
+        clip-path: polygon(2% 42%, 96% 4%, 67% 92%, 44% 72%, 29% 84%, 29% 56%);
+        animation: glide 2.4s ease-in-out infinite;
       }
+      .plane::before, .plane::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+      }
+      .plane::before {
+        background: #709dff;
+        clip-path: polygon(2% 42%, 96% 4%, 29% 56%);
+      }
+      .plane::after {
+        background: linear-gradient(135deg, #668fff, #366ae0);
+        clip-path: polygon(96% 4%, 67% 92%, 36% 65%);
+      }
+      @keyframes glide {
+        0%, 100% { transform: translate(-2px, 3px) rotate(-3deg); }
+        50% { transform: translate(3px, -4px) rotate(2deg); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .plane { animation: none; }
+      }
+      .has-error .plane, main:not(.has-error) h1 { display: none; }
       h1 {
-        margin: 8px 0;
-        font-size: clamp(24px, 4vw, 30px);
+        margin: 0 0 10px;
+        font-size: 24px;
+        font-weight: 600;
       }
       #message {
-        color: #728094;
+        margin: 0;
+        font-size: 16px;
+        color: #52627b;
         line-height: 1.7;
-      }
-      #phase {
-        display: inline-block;
-        margin-top: 18px;
-        padding: 8px 12px;
-        border-radius: 999px;
-        background: #edf2fc;
-        color: #3067d6;
       }
       .actions {
         display: flex;
-        gap: 12px;
-        margin-top: 24px;
+        justify-content: center;
+        gap: 8px;
         flex-wrap: wrap;
       }
+      main:not(.has-error) .actions {
+        position: absolute;
+        right: 16px;
+        bottom: 16px;
+      }
+      .has-error .actions { margin-top: 24px; }
       button {
         min-height: 40px;
-        padding: 0 18px;
+        padding: 0 16px;
         border: 0;
         border-radius: 8px;
         cursor: pointer;
-        color: white;
+        color: #fff;
         background: #3067d6;
-        font-weight: 700;
+        font: inherit;
+        font-size: 14px;
       }
       button.secondary {
-        background: #e9edf4;
-        color: #465469;
+        background: transparent;
+        color: #566780;
       }
+      button.secondary:hover { background: #eaf0fa; }
       #developer {
-        display: none;
-        margin-top: 24px;
+        position: absolute;
+        left: 24px;
+        top: 20px;
+        margin: 0;
         color: #8a4b08;
+        font-size: 13px;
       }
       button:focus-visible {
         outline: 2px solid #3067d6;
         outline-offset: 4px;
       }
-      @media (max-width: 480px) {
-        main {
-          width: calc(100vw - 32px);
-          padding: 24px;
-        }
-      }
     </style>
   </head>
   <body>
-    <main>
-      <div class="eyebrow">JobPilot 桌面应用</div>
-      <h1>正在准备你的工作空间</h1>
-      <p id="message">正在初始化桌面服务…</p>
-      <span id="phase">初始化</span>
+    <main id="startup">
+      <div class="plane" aria-hidden="true"></div>
+      <h1>JobPilot 遇到了问题</h1>
+      <p id="message" role="status" aria-atomic="true">正在打开 JobPilot…</p>
       <div class="actions">
         <button id="retry" hidden>重试</button>
         <button id="import-config" hidden>导入现有 JobPilot 配置</button>
         <button id="diagnostics" class="secondary" hidden>打开诊断</button>
         <button id="quit" class="secondary">退出 JobPilot</button>
       </div>
-      <p id="developer">开发者模式已启用；只读诊断不会扩大写操作权限。</p>
+      <p id="developer" hidden>开发者模式</p>
     </main>
     <script src="../dist/src/bootstrap.js"></script>
   </body>

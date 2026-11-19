@@ -24,7 +24,7 @@ async def send(client, gid, body, **extra):
     )
 
 
-async def test_chat_multiturn_idempotency_encryption_and_results(client):
+async def test_chat_multiturn_idempotency_storage_and_results(client):
     provider = ControlledProvider(
         [
             {"action": "answer", "summary": "请说明城市"},
@@ -58,14 +58,14 @@ async def test_chat_multiturn_idempotency_encryption_and_results(client):
     async with SessionFactory() as session:
         assert await session.scalar(select(SearchTask)) is None
         raw = (await session.execute(text("SELECT body FROM agent_messages"))).scalars().all()
-        assert all("合成隐私" not in value and value.startswith("encrypted-goal:") for value in raw)
+        assert body["text"] in raw
         goal_raw = (
             await session.execute(
                 text("SELECT text, title, summary, feedback FROM agent_goals WHERE id=:id"),
                 {"id": UUID(gid).hex},
             )
         ).one()
-        assert "合成隐私" not in json.dumps(list(goal_raw), ensure_ascii=False)
+        assert "合成隐私" in json.dumps(list(goal_raw), ensure_ascii=False)
         assert len((await session.scalars(select(AgentOperation))).all()) == 3
     await client.delete(f"/api/goals/{gid}/messages/{history[0]['id']}/context")
     provider.decisions.append({"action": "answer", "summary": "重新开始"})
@@ -131,6 +131,17 @@ async def test_upgrade_existing_goal_preserves_identity_and_history_absence(tmp_
     from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
     from app.core.sqlite_migrations import upgrade_database
 
+    import base64
+
+    plain_goal = 'encrypted-goal:{"encrypted_goal_v1":true}'
+    envelope = {
+        "encrypted_goal_v1": True,
+        "record_id": str(uuid4()),
+        "key_version": 1,
+        "nonce": base64.b64encode(bytes(12)).decode(),
+        "ciphertext": base64.b64encode(bytes(34)).decode(),
+    }
+    sealed_text = "encrypted-goal:" + json.dumps(envelope)
     source = tmp_path / "old-goals.sqlite"
     config = Config()
     config.set_main_option(
@@ -145,12 +156,12 @@ async def test_upgrade_existing_goal_preserves_identity_and_history_absence(tmp_
             (
                 gid.hex,
                 None,
-                "旧合成目标",
+                plain_goal,
                 "paused",
                 3,
                 2,
                 0,
-                "{}",
+                '{"encrypted_goal_v1": true, "note": "ordinary JSON"}',
                 '[{"id":"old-feedback","text":"旧合成反馈"}]',
                 "[]",
                 "[]",
@@ -161,11 +172,29 @@ async def test_upgrade_existing_goal_preserves_identity_and_history_absence(tmp_
                 "2026-11-17 00:00:00",
             ),
         )
+    command.upgrade(config, "sqlite_0003")
+    old_cipher_goal = uuid4().hex
+    with sqlite3.connect(source) as connection:
+        connection.execute(
+            "INSERT INTO agent_goals SELECT ?, active_slot, ?, status, version, sequence,"
+            "rounds, plan, feedback, observations, position_ids, search_authorized, summary,"
+            "waiting_reason, pending_ref, created_at, title, message_sequence, chat_enabled "
+            "FROM agent_goals WHERE id = ?",
+            (old_cipher_goal, sealed_text, gid.hex),
+        )
+        connection.execute(
+            "INSERT INTO agent_messages VALUES (?, ?, 1, 'old', 'user', ?, NULL, NULL, 1, CURRENT_TIMESTAMP)",
+            (uuid4().hex, old_cipher_goal, sealed_text),
+        )
     upgrade_database(source)
+    with sqlite3.connect(source) as connection:
+        assert connection.execute("SELECT id FROM agent_goals").fetchall() == [(gid.hex,)]
+        assert connection.execute("SELECT count(*) FROM agent_messages").fetchone() == (0,)
+        assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
     engine = create_async_engine("sqlite+aiosqlite:///" + str(source))
     async with async_sessionmaker(engine)() as session:
         goal = await session.get(AgentGoal, gid)
-        assert goal.text == "旧合成目标" and goal.feedback[0]["text"] == "旧合成反馈"
+        assert goal.text == plain_goal and goal.feedback[0]["text"] == "旧合成反馈"
         assert goal.version == 3 and goal.status == "paused"
         assert goal.message_sequence == 0
         assert await session.scalar(select(AgentMessage)) is None
@@ -176,7 +205,7 @@ async def test_upgrade_existing_goal_preserves_identity_and_history_absence(tmp_
         assert (
             connection.execute("SELECT title FROM agent_goals")
             .fetchone()[0]
-            .startswith("encrypted-goal:")
+             == "新的合成会话标题"
         )
 
 
@@ -284,7 +313,7 @@ async def test_acceptance_forget_during_model_discards_late_reply_and_conflictin
     async with SessionFactory() as session:
         assert len((await session.scalars(select(AgentOperation))).all()) == 2
         raw = (await session.execute(text("SELECT body FROM agent_messages"))).scalars().all()
-        assert all(value.startswith("encrypted-goal:") for value in raw)
+        assert all(not value.startswith("encrypted-goal:") for value in raw)
 
 
 async def test_acceptance_existing_position_analysis_uses_owned_evaluation(client):
@@ -415,7 +444,7 @@ async def test_acceptance2_repeat_forget_scrubs_derived_sources_and_archives_onc
         assert g.observations == [] and g.plan == {} and g.text == ''
         assert all(op.request == {} for op in (await session.scalars(select(AgentOperation))).all())
         raw = (await session.execute(text('SELECT body FROM agent_messages'))).scalars().all()
-        assert all(secret not in value and value.startswith('encrypted-goal:') for value in raw)
+        assert secret in raw
     await client.post(f'/api/goals/{gid}/feedback', json={'text': '合成新条件成都测试'})
     await send(client, gid, '仅解释新的求职想法')
     await runner.tick()

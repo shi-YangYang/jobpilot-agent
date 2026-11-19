@@ -12,7 +12,7 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy import func, select
 
-from app.automation.crypto import EncryptionService
+from app.automation.service import identifier_digest
 from app.automation.service import queue_eligible_outreach, within_window
 from app.core.config import get_settings
 from app.core.database import SessionFactory
@@ -199,19 +199,15 @@ async def seed_platform_mapping(
     external_id: str = "synthetic-job-001",
 ) -> str:
     source_url = f"https://www.zhipin.com/job_detail/{external_id}.html"
-    crypto = EncryptionService.from_settings(get_settings())
     async with SessionFactory() as session:
         mapping_id = uuid4()
-        encrypted = crypto.encrypt(external_id, record_id=mapping_id, field="external_id")
         session.add(
             PlatformPosition(
                 id=mapping_id,
                 position_id=position_id,
                 platform="boss",
-                external_id_hmac=crypto.identifier_hmac(external_id),
-                encrypted_external_id=encrypted.ciphertext,
-                external_id_nonce=encrypted.nonce,
-                key_version=encrypted.key_version,
+                external_id_digest=identifier_digest(external_id),
+                external_id=external_id,
                 source_url=source_url,
                 source_task_ids=[],
             )
@@ -296,7 +292,7 @@ async def pair(client: AsyncClient) -> tuple[dict[str, str], str]:
     return {"Authorization": f"Bearer {token.json()['access_token']}"}, device_id
 
 
-async def test_readonly_sync_persists_encrypted_facts_without_automation_side_effects(
+async def test_readonly_sync_persists_facts_without_automation_side_effects(
     client: AsyncClient,
 ) -> None:
     headers, _ = await pair(client)
@@ -372,35 +368,16 @@ async def test_readonly_sync_persists_encrypted_facts_without_automation_side_ef
         assert version is not None
         assert conversation is not None
         assert stored_message is not None
-        crypto = EncryptionService.from_settings(get_settings())
         assert (
-            crypto.decrypt(
-                mapping.encrypted_external_id,
-                mapping.external_id_nonce,
-                record_id=mapping.id,
-                field="external_id",
-                key_version=mapping.key_version,
-            )
+            mapping.external_id
             == external_id
         )
         assert (
-            crypto.decrypt(
-                version.ciphertext,
-                version.nonce,
-                record_id=version.id,
-                field="jd",
-                key_version=version.key_version,
-            )
+            version.jd_text
             == JD
         )
         assert (
-            crypto.decrypt(
-                stored_message.ciphertext,
-                stored_message.nonce,
-                record_id=stored_message.id,
-                field="body",
-                key_version=stored_message.key_version,
-            )
+            stored_message.body
             == message_body
         )
         assert all(
@@ -516,13 +493,11 @@ async def test_inv_auth_window_blocks_run_queue_follow_up_and_claim(
             AutomationAction(
                 position_id=position_id,
                 kind="send_reply",
-                target_hmac="a" * 64,
+                target_digest="a" * 64,
                 idempotency_key="window-planned-action",
                 trigger_source="synthetic",
                 policy_snapshot={"version": settings_row.policy_version},
-                payload_ciphertext="synthetic-ciphertext",
-                payload_nonce="synthetic-nonce",
-                key_version=1,
+                payload={},
                 status="planned",
             )
         )
@@ -1669,13 +1644,11 @@ async def test_inv_budget_contact_19_20_21_and_no_midnight_overflow(
                 AutomationAction(
                     position_id=position_id,
                     kind="send_outreach",
-                    target_hmac=f"{index:064d}",
+                    target_digest=f"{index:064d}",
                     idempotency_key=f"budget-{index}",
                     trigger_source="synthetic",
                     policy_snapshot={"version": 2},
-                    payload_ciphertext="synthetic-ciphertext",
-                    payload_nonce="synthetic-nonce",
-                    key_version=1,
+                    payload={},
                     status="succeeded",
                 )
             )
@@ -1703,7 +1676,7 @@ async def test_inv_budget_contact_19_20_21_and_no_midnight_overflow(
     assert twenty_first.json()["code"] == "contact_budget_exhausted"
 
 
-async def test_inv_privacy_ciphertext_notifications_wrong_key_and_delete(
+async def test_inv_private_body_excluded_from_notifications_and_deleted(
     client: AsyncClient,
 ) -> None:
     await configure(client)
@@ -1734,19 +1707,10 @@ async def test_inv_privacy_ciphertext_notifications_wrong_key_and_delete(
     async with SessionFactory() as session:
         message = await session.scalar(select(ConversationMessage))
         assert message is not None
-        assert sensitive_body not in message.ciphertext
+        assert sensitive_body == message.body
         notifications = (await session.scalars(select(Notification))).all()
         assert notifications
         assert all(sensitive_body not in item.safe_summary for item in notifications)
-        wrong = EncryptionService(b"1" * 32)
-        with pytest.raises(AppError):
-            wrong.decrypt(
-                message.ciphertext,
-                message.nonce,
-                record_id=message.id,
-                field="body",
-                key_version=message.key_version,
-            )
     conversations = (await client.get("/api/automation/conversations")).json()
     assert conversations[0]["messages"][0]["body"] == sensitive_body
     await client.delete(f"/api/automation/conversations/position/{position_id}")
@@ -2513,7 +2477,7 @@ async def test_stop_rework_unconfigured_stop_does_not_require_encryption_key(
     from app.automation.service import emergency_stop
 
     del client
-    settings = get_settings().model_copy(update={"automation_master_key": None})
+    settings = get_settings()
     async with SessionFactory() as session:
         stopped = await emergency_stop(session, settings, True)
         assert stopped.emergency_stopped and not stopped.enabled

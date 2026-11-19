@@ -1892,7 +1892,11 @@ async function prepareRuntimeConfiguration(): Promise<void> {
     }
     return;
   }
-  if (!app.isPackaged) throw new Error("runtime_config_unreadable");
+  if (!app.isPackaged) {
+    runtimeEnvironmentPath = path.join(configuredRuntime.runtimeDirectory, ".env.example");
+    assertRuntimeConfig(runtimeEnvironmentPath);
+    return;
+  }
 
   const volumeExists = await productDataVolumeExists();
   if (volumeExists === null) throw new Error("docker_unavailable");
@@ -1917,7 +1921,6 @@ function showRuntimeConfigurationFailure(error: unknown): void {
       "runtime_config_unreadable",
       "runtime_config_invalid",
       "runtime_config_database_invalid",
-      "runtime_config_master_key_invalid",
       "runtime_config_import_failed",
       "runtime_config_source_invalid",
     ].includes(errorCode);

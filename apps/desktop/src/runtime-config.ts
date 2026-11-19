@@ -12,7 +12,6 @@ const requiredSecretKeys = [
   "POSTGRES_PASSWORD",
   "DATABASE_URL",
   "CHECKPOINT_DATABASE_URL",
-  "AUTOMATION_MASTER_KEY",
 ] as const;
 
 function parseEnvironment(serialized: string): Map<string, string> {
@@ -67,16 +66,6 @@ function validateDatabaseUrl(
   }
 }
 
-function validateMasterKey(serialized: string): void {
-  const value = unquote(serialized);
-  if (!/^(?:[A-Za-z0-9+/]{4}){10}[A-Za-z0-9+/]{3}=$/u.test(value)) {
-    throw new Error("runtime_config_master_key_invalid");
-  }
-  if (Buffer.from(value, "base64").length !== 32) {
-    throw new Error("runtime_config_master_key_invalid");
-  }
-}
-
 export function assertRuntimeConfig(configPath: string): void {
   let values: Map<string, string>;
   try {
@@ -112,7 +101,6 @@ export function assertRuntimeConfig(configPath: string): void {
     password,
     database,
   );
-  validateMasterKey(values.get("AUTOMATION_MASTER_KEY") ?? "");
 }
 
 export function createPackagedRuntimeConfig(
@@ -125,7 +113,6 @@ export function createPackagedRuntimeConfig(
   }
   const template = parseEnvironment(readFileSync(templatePath, "utf8"));
   const password = randomBytes(24).toString("base64url");
-  const masterKey = randomBytes(32).toString("base64");
   template.set("POSTGRES_PASSWORD", password);
   template.set(
     "DATABASE_URL",
@@ -135,7 +122,6 @@ export function createPackagedRuntimeConfig(
     "CHECKPOINT_DATABASE_URL",
     `postgresql://jobpilot:${password}@db:5432/jobpilot?sslmode=disable`,
   );
-  template.set("AUTOMATION_MASTER_KEY", masterKey);
   template.set("MANUAL_PAIRING_ENABLED", "false");
   mkdirSync(path.dirname(configPath), { recursive: true });
   const temporaryPath = `${configPath}.tmp`;

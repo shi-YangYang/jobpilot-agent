@@ -175,13 +175,12 @@ async def test_legacy_sqlite_upgrade_and_portable_export(tmp_path):
     config=Config();config.set_main_option('script_location',str(Path(__file__).resolve().parents[1]/'migrations_sqlite'))
     config.set_main_option('sqlalchemy.url','sqlite:///'+str(source/'jobpilot.sqlite'))
     command.upgrade(config,'sqlite_0001')
-    key='am9icGlsb3Qtc3BlYzAwMi10ZXN0LWtleS0wMDAwMDA='
-    (source/'standalone.json').write_text(json.dumps({'schema':1,'AUTOMATION_MASTER_KEY':key,'LLM_PROVIDER':'fake'}))
+    (source/'standalone.json').write_text(json.dumps({'schema':1,'LLM_PROVIDER':'fake'}))
     async with checkpoint_context('sqlite:///'+str(source/'checkpoints.sqlite')) as saver:await saver.setup()
     backup=tmp_path/'old-bundle.json';await export_bundle(source/'standalone.json',backup)
     target=tmp_path/'converted';await import_bundle(backup,target)
     with sqlite3.connect(target/'jobpilot.sqlite') as connection:
-        assert connection.execute('select version_num from alembic_version').fetchone()==('sqlite_0003',)
+        assert connection.execute('select version_num from alembic_version').fetchone()==('sqlite_0004',)
         assert connection.execute('select count(*) from agent_goals').fetchone()==(0,)
 
 

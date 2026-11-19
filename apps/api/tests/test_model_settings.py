@@ -8,7 +8,7 @@ pytestmark=pytest.mark.anyio
 
 async def test_configuration_probe_write_and_privacy(client,tmp_path,monkeypatch):
     path=tmp_path/'standalone.json'
-    original={"schema":1,"AUTOMATION_MASTER_KEY":"synthetic-kept","LLM_PROVIDER":"fake","other":42}
+    original={"schema":1,"LLM_PROVIDER":"fake","other":42}
     path.write_text(json.dumps(original))
     monkeypatch.setattr(app.state,'standalone_config_path',path,raising=False)
     payload={"provider":"openai-compatible","model":"deepseek-flash","base_url":"https://api.deepseek.com","api_key":"synthetic-key"}
@@ -21,7 +21,6 @@ async def test_configuration_probe_write_and_privacy(client,tmp_path,monkeypatch
     response=await client.put('/api/model-settings',json=payload)
     assert response.status_code==200 and response.json()['restart_required']
     assert 'synthetic-key' not in response.text
-    assert json.loads(path.read_text())['AUTOMATION_MASTER_KEY']=='synthetic-kept'
     assert stat.S_IMODE(path.stat().st_mode)==0o600
     payload['api_key']='';await client.put('/api/model-settings',json=payload)
     assert json.loads(path.read_text())['LLM_API_KEY']=='synthetic-key'
@@ -61,7 +60,7 @@ async def test_acceptance_config_path_rejection_and_active_provider_unchanged(cl
     from app.main import settings
     from app.providers.base import ProviderFailure
     path = tmp_path / 'standalone.json'
-    original = {'schema':1,'LLM_PROVIDER':'fake','AUTOMATION_MASTER_KEY':'synthetic-master-preserved','other':{'keep':True}}
+    original = {'schema':1,'LLM_PROVIDER':'fake','other':{'keep':True}}
     path.write_text(json.dumps(original))
     monkeypatch.setattr(app.state, 'standalone_config_path', path, raising=False)
     secret = 'synthetic-acceptance-secret'
@@ -76,7 +75,6 @@ async def test_acceptance_config_path_rejection_and_active_provider_unchanged(cl
     await client.put('/api/model-settings', json={**payload,'api_key':''})
     saved = json.loads(path.read_text())
     assert saved['LLM_API_KEY'] == secret and saved['other'] == original['other']
-    assert saved['AUTOMATION_MASTER_KEY'] == original['AUTOMATION_MASTER_KEY']
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
     async def fail(self, **kwargs):
         assert kwargs['payload'] == {'test':'synthetic connection probe'}
@@ -176,7 +174,7 @@ async def test_spec008_acceptance_new_credentials_target_and_full_catalog(client
     import httpx
     from app.standalone import model_settings
     path = tmp_path / 'standalone.json'
-    original = {'schema': 1, 'LLM_BASE_URL': 'https://old-acceptance.invalid/v1', 'LLM_API_KEY': 'synthetic-old-acceptance-key', 'AUTOMATION_MASTER_KEY': 'synthetic-master'}
+    original = {'schema': 1, 'LLM_BASE_URL': 'https://old-acceptance.invalid/v1', 'LLM_API_KEY': 'synthetic-old-acceptance-key'}
     path.write_text(json.dumps(original))
     monkeypatch.setattr(app.state, 'standalone_config_path', path, raising=False)
     ids = [f'acceptance-vendor-{i % 3}/model-{i}' for i in range(231)]

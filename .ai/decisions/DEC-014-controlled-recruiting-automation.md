@@ -9,6 +9,7 @@ supersedes: null
 superseded_by: null
 amended_by:
   - DEC-016
+  - DEC-020
 related_specs:
   - spec-002
 ---
