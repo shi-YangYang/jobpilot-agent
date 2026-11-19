@@ -2,12 +2,14 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
+import { ChatLineRound, Clock, Delete, EditPen, Fold, Expand, Plus } from '@element-plus/icons-vue'
 import { ElMessageBox } from 'element-plus'
 import { goalApi, type ChatIntent as Intent } from '../api/goals'
 import { getPositions } from '../api/client'
 import ChatComposer from '../components/ChatComposer.vue'
 import ChatMarkdown from '../components/ChatMarkdown.vue'
 import ChatActions from '../components/ChatActions.vue'
+import '../chat.css'
 const route = useRoute(),
   router = useRouter(),
   cache = useQueryClient()
@@ -77,7 +79,13 @@ watch(
   () => messages.data.value?.length,
   async () => {
     await nextTick()
-    messageArea.value?.scrollTo?.({ top: messageArea.value.scrollHeight, behavior: 'smooth' })
+    if (messageArea.value) {
+      const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      messageArea.value.scrollTo?.({
+        top: messageArea.value.scrollHeight,
+        behavior: reducedMotion ? 'auto' : 'smooth',
+      })
+    }
   },
 )
 async function act(fn: () => Promise<unknown>) {
@@ -174,28 +182,53 @@ async function remove() {
 </script>
 <template>
   <section class="chat-page" aria-label="求职聊天">
-    <aside class="chat-history" :class="{ 'is-open': historyOpen }">
-      <button type="button" class="chat-new" @click="choose()">＋ 新会话</button>
+    <aside
+      id="conversation-history"
+      class="chat-history"
+      aria-label="会话记录"
+      :class="{ 'is-open': historyOpen }"
+    >
+      <button type="button" class="chat-new" @click="choose()">
+        <Plus aria-hidden="true" />新会话
+      </button>
+      <h2 class="chat-history-label"><Clock aria-hidden="true" />会话记录</h2>
       <p v-if="list.isError.value" role="alert">会话暂时无法加载</p>
       <button
         v-for="item in list.data.value"
         :key="item.id"
         type="button"
+        class="chat-history-item"
         :class="{ selected: item.id === selected }"
+        :aria-current="item.id === selected ? 'page' : undefined"
+        :title="item.title || item.text.slice(0, 32) || '新会话'"
         @click="choose(item.id)"
       >
-        {{ item.title || item.text.slice(0, 32) || '新会话' }}
+        <ChatLineRound aria-hidden="true" /><span>{{
+          item.title || item.text.slice(0, 32) || '新会话'
+        }}</span>
       </button>
     </aside>
     <div class="chat-content">
       <header class="chat-header">
-        <button type="button" aria-label="切换会话列表" @click="historyOpen = !historyOpen">
-          ☰
+        <button
+          type="button"
+          class="chat-history-toggle"
+          aria-label="切换会话列表"
+          title="切换会话列表"
+          aria-controls="conversation-history"
+          :aria-expanded="historyOpen"
+          @click="historyOpen = !historyOpen"
+        >
+          <component :is="historyOpen ? Fold : Expand" aria-hidden="true" />
         </button>
-        <span>{{ goal?.title || '求职助手' }}</span>
+        <span class="chat-title">{{ goal?.title || '求职助手' }}</span>
         <div v-if="goal" class="chat-header-actions">
-          <button type="button" @click="rename">重命名</button
-          ><button type="button" @click="remove">删除</button>
+          <button type="button" aria-label="重命名" title="重命名" @click="rename">
+            <EditPen aria-hidden="true" /><span>重命名</span>
+          </button>
+          <button type="button" class="chat-delete" aria-label="删除" title="删除" @click="remove">
+            <Delete aria-hidden="true" /><span>删除</span>
+          </button>
         </div>
       </header>
       <div
@@ -206,6 +239,9 @@ async function remove() {
         aria-label="聊天记录"
       >
         <div v-if="!selected" class="chat-welcome">
+          <div class="welcome-sky" aria-hidden="true">
+            <i class="welcome-orbit" /><i class="pilot-plane" />
+          </div>
           <h1>一起聊聊下一份工作</h1>
           <p>找岗位、分析机会，或整理你的求职进展。</p>
         </div>
@@ -216,42 +252,50 @@ async function remove() {
           class="chat-message"
           :class="message.role"
         >
-          <div class="chat-speaker">
-            {{
-              message.role === 'user'
-                ? '你'
-                : message.role === 'history'
-                  ? '原目标 · 历史记录'
-                  : '求职助手'
-            }}
-            <time
-              ><template v-if="message.role === 'history'">归档于 </template
-              >{{
-                new Date(message.created_at).toLocaleTimeString('zh-CN', {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })
-              }}</time
+          <span v-if="message.role === 'assistant'" class="assistant-mark" aria-hidden="true"
+            ><i class="pilot-plane"
+          /></span>
+          <div class="chat-turn">
+            <div class="chat-speaker">
+              {{
+                message.role === 'user'
+                  ? '你'
+                  : message.role === 'history'
+                    ? '原目标 · 历史记录'
+                    : '求职助手'
+              }}
+              <time :datetime="message.created_at"
+                ><template v-if="message.role === 'history'">归档于 </template
+                >{{
+                  new Date(message.created_at).toLocaleTimeString('zh-CN', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })
+                }}</time
+              >
+            </div>
+            <ChatMarkdown :text="message.body" />
+            <small v-if="!message.context_valid">仅保留为历史，不再用于后续回答</small>
+            <button
+              v-else-if="message.role === 'user'"
+              class="chat-forget"
+              type="button"
+              @click="forget(message.id)"
             >
+              忘记此前条件
+            </button>
           </div>
-          <ChatMarkdown :text="message.body" />
-          <small v-if="!message.context_valid">仅保留为历史，不再用于后续回答</small>
-          <button
-            v-else-if="message.role === 'user'"
-            class="chat-forget"
-            type="button"
-            @click="forget(message.id)"
-          >
-            忘记此前条件
-          </button>
         </article>
-        <article v-if="goal && !messages.data.value?.length && goal.text" class="chat-message">
+        <article
+          v-if="goal && !messages.data.value?.length && goal.text"
+          class="chat-message history"
+        >
           <h3>原求职目标</h3>
           <ChatMarkdown :text="goal.text" />
           <p>{{ goal.summary }}</p>
           <small>此目标没有更早的聊天记录。</small>
         </article>
-        <ul v-if="goal?.feedback.length">
+        <ul v-if="goal?.feedback.length" class="chat-feedback">
           <li v-for="item in goal.feedback" :key="String(item.id)">
             {{ item.text }}
             <small v-if="item.context_valid === false">仅保留为历史，不再参考</small>

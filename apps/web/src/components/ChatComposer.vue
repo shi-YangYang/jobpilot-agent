@@ -1,5 +1,14 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import {
+  ChatLineSquare,
+  Close,
+  Document,
+  Histogram,
+  Plus,
+  Search,
+  Top,
+} from '@element-plus/icons-vue'
 import type { ChatIntent as Intent } from '../api/goals'
 const props = defineProps<{
   modelValue: string
@@ -15,6 +24,7 @@ const selectedPosition = defineModel<string>('position', { default: '' })
 const open = ref(false)
 const menu = ref<HTMLElement>()
 const composing = ref(false)
+const icons = { search: Search, analyze: Document, progress: Histogram, conditions: ChatLineSquare }
 const options: { value: Intent; label: string; prompt: string }[] = [
   { value: 'search', label: '找岗位', prompt: '帮我找岗位，想去的城市和方向是…' },
   { value: 'analyze', label: '分析岗位', prompt: '分析这个岗位与我的匹配情况' },
@@ -64,7 +74,9 @@ function menuKey(event: KeyboardEvent) {
   <form class="chat-composer" @submit.prevent="emit('send', intent, selectedPosition || null)">
     <div v-if="intent" class="chat-intent">
       <span>{{ options.find((o) => o.value === intent)?.label }}</span>
-      <button type="button" aria-label="取消功能选择" @click="cancel">×</button>
+      <button type="button" aria-label="取消功能选择" @click="cancel">
+        <Close aria-hidden="true" />
+      </button>
       <template v-if="intent === 'analyze'">
         <select v-model="selectedPosition" aria-label="选择分析岗位">
           <option value="">选择已有岗位</option>
@@ -93,11 +105,12 @@ function menuKey(event: KeyboardEvent) {
         <button
           type="button"
           aria-label="选择求职功能"
+          title="选择求职功能"
           :aria-expanded="open"
           aria-haspopup="menu"
           @click="open = !open"
         >
-          ＋
+          <Plus aria-hidden="true" />
         </button>
         <div v-if="open" class="chat-menu-options" role="menu" aria-label="求职功能">
           <button
@@ -107,12 +120,19 @@ function menuKey(event: KeyboardEvent) {
             role="menuitem"
             @click="choose(option.value)"
           >
-            {{ option.label }}
+            <component :is="icons[option.value]" aria-hidden="true" />{{ option.label }}
           </button>
         </div>
       </div>
       <span v-if="busy" role="status">本轮处理中，可继续编辑草稿</span>
-      <button class="chat-send" type="submit" :disabled="busy || !modelValue.trim()">发送 ↑</button>
+      <button
+        class="chat-send"
+        type="submit"
+        aria-label="发送 ↑"
+        :disabled="busy || !modelValue.trim()"
+      >
+        <span>发送</span><Top aria-hidden="true" />
+      </button>
     </div>
   </form>
 </template>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
+import { Calendar, ChatLineRound, CircleCheck, List, Tickets } from '@element-plus/icons-vue'
 import type { Goal } from '../api/goals'
 import { useDesktop } from '../desktop'
 const props = defineProps<{ goal: Goal; busy: boolean }>()
@@ -25,8 +26,9 @@ const statuses: Record<string, string> = {
 }
 </script>
 <template>
-  <section class="chat-actions" aria-label="当前行动">
+  <section class="chat-actions" :data-status="goal.status" aria-label="当前行动">
     <div class="chat-action-heading">
+      <span class="chat-action-icon" aria-hidden="true"><List /></span>
       <strong>{{ statuses[goal.status] ?? goal.status }}</strong>
       <button
         v-if="!['paused', 'completed'].includes(goal.status)"
@@ -47,16 +49,26 @@ const statuses: Record<string, string> = {
     </div>
     <p v-if="goal.waiting_reason" role="status">{{ goal.waiting_reason }}</p>
     <template v-if="goal.status === 'awaiting_confirmation'">
-      <p v-if="goal.plan.scope">
-        {{ (goal.plan.scope as { keywords: string[] }).keywords.join('、') }} ·
-        {{ (goal.plan.scope as { city: string }).city }}<br />薪资：{{
-          (goal.plan.scope as { salary_min?: number }).salary_min ?? '未限定'
-        }}
-        ～ {{ (goal.plan.scope as { salary_max?: number }).salary_max ?? '未限定' }}<br />排除：{{
-          (goal.plan.scope as { excluded_companies: string[] }).excluded_companies.join('、') ||
-          '无'
-        }}
-      </p>
+      <div v-if="goal.plan.scope" class="chat-scope">
+        <strong
+          >{{ (goal.plan.scope as { keywords: string[] }).keywords.join('、') }} ·
+          {{ (goal.plan.scope as { city: string }).city }}</strong
+        >
+        <dl>
+          <dt>薪资</dt>
+          <dd>
+            {{ (goal.plan.scope as { salary_min?: number }).salary_min ?? '未限定' }} ～
+            {{ (goal.plan.scope as { salary_max?: number }).salary_max ?? '未限定' }}
+          </dd>
+          <dt>排除</dt>
+          <dd>
+            {{
+              (goal.plan.scope as { excluded_companies: string[] }).excluded_companies.join('、') ||
+              '无'
+            }}
+          </dd>
+        </dl>
+      </div>
       <p v-else>仅评估所选岗位</p>
       <label
         ><input
@@ -64,19 +76,21 @@ const statuses: Record<string, string> = {
           type="checkbox"
         />我确认此范围及平台使用风险，仅授权计划中的搜索和评估，不授权发送消息。</label
       >
-      <button type="button" :disabled="busy || !risk" @click="emit('confirm')">
+      <button type="button" class="chat-confirm" :disabled="busy || !risk" @click="emit('confirm')">
         确认计划并开始
       </button>
     </template>
     <div v-if="goal.position_ids.length" class="chat-result-links">
       <router-link v-for="(id, index) in goal.position_ids" :key="id" :to="`/positions/${id}`"
-        >岗位 {{ index + 1 }}</router-link
+        ><Tickets aria-hidden="true" />岗位 {{ index + 1 }}</router-link
       >
     </div>
     <div class="chat-result-links">
-      <router-link to="/automation/conversations">消息</router-link
-      ><router-link to="/automation/calendar">日程</router-link
-      ><router-link to="/automation/approvals">待确认事项</router-link
+      <router-link to="/automation/conversations"
+        ><ChatLineRound aria-hidden="true" />消息</router-link
+      ><router-link to="/automation/calendar"><Calendar aria-hidden="true" />日程</router-link
+      ><router-link to="/automation/approvals"
+        ><CircleCheck aria-hidden="true" />待确认事项</router-link
       ><button
         v-if="desktop.available && goal.status === 'waiting_tool'"
         type="button"

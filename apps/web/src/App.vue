@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import { Expand } from '@element-plus/icons-vue'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 
 import { useDesktop } from './desktop'
@@ -13,7 +14,10 @@ const navigationOpen = ref(false)
   <el-config-provider :locale="zhCn">
     <div class="shell">
       <aside class="sidebar">
-        <router-link class="brand" to="/">JobPilot</router-link>
+        <router-link class="brand" to="/"
+          ><span class="brand-mark" aria-hidden="true"><i class="pilot-plane" /></span
+          >JobPilot</router-link
+        >
         <AppNavigation :developer-mode="desktop.state.value?.developerMode" />
       </aside>
       <el-drawer
@@ -23,6 +27,11 @@ const navigationOpen = ref(false)
         size="272px"
         class="navigation-drawer"
       >
+        <template #header="{ titleId, titleClass }">
+          <span :id="titleId" :class="[titleClass, 'brand']">
+            <span class="brand-mark" aria-hidden="true"><i class="pilot-plane" /></span>JobPilot
+          </span>
+        </template>
         <AppNavigation
           :developer-mode="desktop.state.value?.developerMode"
           @navigate="navigationOpen = false"
@@ -30,8 +39,12 @@ const navigationOpen = ref(false)
       </el-drawer>
       <div class="workspace">
         <header class="mobile-header">
-          <router-link class="brand" to="/">JobPilot</router-link
-          ><el-button aria-label="打开导航" @click="navigationOpen = true">菜单</el-button>
+          <router-link class="brand" to="/"
+            ><span class="brand-mark" aria-hidden="true"><i class="pilot-plane" /></span>JobPilot
+          </router-link>
+          <el-button :icon="Expand" aria-label="打开导航" @click="navigationOpen = true"
+            >菜单</el-button
+          >
         </header>
         <main class="main"><router-view /></main>
       </div>

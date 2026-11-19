@@ -8,12 +8,14 @@
 | 项目阶段 | Mac 独立桌面、目标 Agent、设置导航与独立聊天已交付 |
 | 代码状态 | Spec 001～010 均已实现。Spec 010 独立验收通过，本机 App/DMG 已更新。Git 状态以当前工作区为准。 |
 | Git 仓库 | `origin = git@github.com:shi-YangYang/jobpilot-agent.git`，默认分支 `main` |
-| 当前 Spec | [Spec 010](../specs/spec-010-remove-automation-master-key/spec.md) |
-| 当前任务 | 第一版取消业务主密钥，旧加密数据按 [DEC-020](decisions/DEC-020-local-record-storage.md) 清理。本机两套业务库均已升级，根目录 `npm start` 已实测打开开发版聊天页。 |
+| 当前 Spec | [Spec 009 独立求职聊天](../specs/spec-009-agent-chat/spec.md) |
+| 当前任务 | Web 与桌面共用天空蓝主题。用户消息采用右侧浅蓝气泡，助手回复采用左侧阅读栏，计划确认单列展示。 |
 | 当前协调运行时 | Codex 下的 GPT |
 | 备用协调运行时 | OpenCode 下的 DeepSeek |
 
 ## 已完成状态
+
+- 2026-11-19 [Spec 010](../specs/spec-010-remove-automation-master-key/spec.md) 取消业务主密钥，本机两套业务库均已按 [DEC-020](decisions/DEC-020-local-record-storage.md) 升级。在根目录执行 `npm start` 已实测可打开开发版聊天页。
 
 - 2026-11-18 完成Spec009：目标面板移入独立聊天，会话与加号四功能共用LangGraph Agent。完整聊天G4与最终独立布局通过，遗忘条件、只读意图和会话草稿边界已闭环；实际本机菜单可见。升级前私有备份为 `~/Library/Application Support/JobPilot Companion/backups/spec009-20261117T155824Z/runtime-before`，配置字节保持，正式包更新，10个临时二进制目录清理。当前演示模式，真实模型/BOSS写入0；未commit/push。
 

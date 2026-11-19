@@ -26,7 +26,22 @@ export default defineComponent({
     return () => {
       const nodes: VNode[] = []
       let list: { kind: 'ol' | 'ul'; items: VNode[] } | null = null
+      let code: string[] | null = null
+      function finishCode() {
+        nodes.push(h('pre', h('code', code!.join('\n'))))
+        code = null
+      }
       for (const line of props.text.split('\n')) {
+        if (code !== null) {
+          if (/^\s*```\s*$/.test(line)) finishCode()
+          else code.push(line)
+          continue
+        }
+        if (/^\s*```[^`]*$/.test(line)) {
+          list = null
+          code = []
+          continue
+        }
         const item = /^(?:(\d+)\.|[-*])\s+(.*)$/.exec(line)
         if (item) {
           const kind = item[1] ? 'ol' : 'ul'
@@ -42,9 +57,12 @@ export default defineComponent({
         nodes.push(
           heading
             ? h(`h${heading[1].length + 2}`, inline(heading[2]))
-            : h('p', inline(line || '\u00a0')),
+            : line.trim()
+              ? h('p', inline(line))
+              : h('div', { class: 'chat-prose-break', 'aria-hidden': 'true' }),
         )
       }
+      if (code !== null) finishCode()
       return h('div', { class: 'chat-markdown' }, nodes)
     }
   },
