@@ -179,7 +179,7 @@ async def put_model_settings(payload: ModelWrite, request: Request) -> ModelRead
 async def test_model_settings(payload: ModelWrite, request: Request) -> ModelTestRead:
     config = merged(await asyncio.to_thread(read_config, config_path(request)), payload)
     if payload.provider == "fake":
-        return ModelTestRead(success=True, message="演示模式，无需连接模型服务。")
+        return ModelTestRead(success=True, message="本地规则无需连接模型服务。")
     if not config.get("LLM_API_KEY"):
         raise AppError(422, "model_key_required", "请输入 API Key。")
     provider = OpenAICompatibleProvider(

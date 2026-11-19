@@ -576,7 +576,7 @@ async function remove() {
                 {{ job.retry_ms }} ms
               </div>
               <div class="meta">
-                {{ job.provider }} / {{ job.model }} · 输入 {{ job.input_tokens }} tokens · 输出
+                {{ job.provider === 'fake' ? '本地规则' : `${job.provider} / ${job.model}` }} · 输入 {{ job.input_tokens }} tokens · 输出
                 {{ job.output_tokens }} tokens · {{ job.provider_requests }} 次请求 · 估算费用 $
                 {{ job.estimated_cost_usd ?? '未配置' }}
               </div></el-timeline-item

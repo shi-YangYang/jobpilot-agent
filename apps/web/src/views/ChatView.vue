@@ -190,13 +190,9 @@ async function remove() {
     <div class="chat-content">
       <header class="chat-header">
         <button type="button" aria-label="切换会话列表" @click="historyOpen = !historyOpen">
-          ☰</button
-        ><span>{{ goal?.title || '求职助手' }}</span
-        ><span v-if="goal || provider.data.value" class="chat-mode">{{
-          (goal ? goal.mode === 'demo' : provider.data.value?.using_fake)
-            ? '演示模式 · 示例回复'
-            : '真实模型'
-        }}</span>
+          ☰
+        </button>
+        <span>{{ goal?.title || '求职助手' }}</span>
         <div v-if="goal" class="chat-header-actions">
           <button type="button" @click="rename">重命名</button
           ><button type="button" @click="remove">删除</button>

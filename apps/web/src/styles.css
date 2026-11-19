@@ -909,10 +909,6 @@ p {
   display: flex;
   flex-shrink: 0;
 }
-.chat-mode {
-  font-size: 12px;
-  color: #757d89;
-}
 .chat-messages {
   flex: 1;
   overflow-y: auto;
@@ -1107,9 +1103,6 @@ p {
   .chat-header-actions button {
     padding: 6px;
     font-size: 12px;
-  }
-  .chat-mode {
-    font-size: 10px;
   }
   .chat-messages {
     padding: 18px 14px;

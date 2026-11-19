@@ -517,7 +517,8 @@ test("legacy goal compatibility in chat and desktop model settings", async () =>
       expect(created.ok()).toBe(true);
       goalId = (await created.json()).id;
       await page.goto(origin + `/chat?id=${goalId}`);
-      await expect(page.getByText("演示模式 · 示例回复")).toBeVisible();
+      await expect(page.getByRole("button", { name: "切换会话列表" })).toBeVisible();
+      await expect(page.locator(".chat-header")).not.toContainText("示例回复");
       await expect(
         page.getByRole("button", { name: "确认计划并开始" }),
       ).toBeVisible({ timeout: 20000 });

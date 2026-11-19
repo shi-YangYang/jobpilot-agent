@@ -9,7 +9,7 @@ import { server } from './setup'
 enableAutoUnmount(afterEach)
 
 describe('目标与模型入口', () => {
-  it('明确展示演示、确认范围、暂停和反馈', async () => {
+  it('显示求职目标、确认范围、暂停和反馈', async () => {
     server.use(
       http.get('http://localhost/api/goals', () =>
         HttpResponse.json([
@@ -46,7 +46,8 @@ describe('目标与模型入口', () => {
     })
     await new Promise((resolve) => setTimeout(resolve, 40))
     await flushPromises()
-    expect(wrapper.text()).toContain('演示模式')
+    expect(wrapper.get('h3').text()).toBe('上海岗位')
+    expect(wrapper.text()).not.toContain('示例决策')
     expect(wrapper.text()).toContain('合成排除公司')
     expect(wrapper.text()).toContain('不授权发送消息')
     const confirm = wrapper.findAll('button').find((button) => button.text() === '确认计划并开始')!

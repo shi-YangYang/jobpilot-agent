@@ -59,7 +59,7 @@ class FakeProvider:
             self._failed_once.add(jd_text)
             raise ProviderFailure(
                 "provider_unavailable",
-                "合成 Provider 暂时不可用，请重试。",
+                "本地处理暂时不可用，请重试。",
                 retryable=True,
                 usage=Usage(requests=1, request_id="fake-failed-request"),
             )
@@ -399,9 +399,7 @@ class FakeProvider:
             if risk_lines
             else _unknown(),
         )
-        return JobAnalysisOutput(
-            parsed_job=parsed, evidence_items=evidence, reasons=["Fake Provider 生成的可复现分析"]
-        )
+        return JobAnalysisOutput(parsed_job=parsed, evidence_items=evidence)
 
     def _interview(self, payload: dict[str, Any]) -> InterviewPreparationOutput:
         evidence = cast(list[dict[str, Any]], payload["evidence_items"])

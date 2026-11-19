@@ -11,11 +11,11 @@ def demo_decision(payload: dict[str, Any]) -> Decision:
     observations = payload.get("observations", [])
     actions = {o["action"] for o in observations}
     if "read_profile" not in actions:
-        return Decision(action="read_profile", summary="演示：读取已有资料与目标反馈。")
+        return Decision(action="read_profile", summary="读取已有资料与目标反馈。")
     if not payload.get("confirmed"):
         return Decision(
             action="propose_plan",
-            summary="演示计划：请核对岗位与城市，再开始只读找岗。",
+            summary="请核对岗位和城市，确认后开始搜索。",
             scope=SearchScope(keywords=["Python"], city="上海"),
         )
     if "search_result" in actions:
@@ -25,9 +25,9 @@ def demo_decision(payload: dict[str, Any]) -> Decision:
         candidates = [p for p in payload.get("position_ids", []) if p not in evaluated]
         if candidates:
             return Decision(
-                action="evaluate", position_id=candidates[0], summary="演示：评估搜索结果。"
+                action="evaluate", position_id=candidates[0], summary="评估搜索结果。"
             )
-        return Decision(action="complete", summary="演示搜索已完成，可查看岗位并补充反馈。")
+        return Decision(action="complete", summary="搜索已完成，可查看岗位并补充反馈。")
     scope = SearchScope.model_validate(payload["plan"]["scope"])
     if payload.get("feedback"):
         # A visible demo fixture, never represented as natural-language understanding.
@@ -35,7 +35,7 @@ def demo_decision(payload: dict[str, Any]) -> Decision:
     return Decision(
         action="search",
         scope=scope,
-        summary="演示：按已确认范围搜索；有反馈时使用示例关键词 Python 后端。",
+        summary="按计划搜索岗位。",
     )
 
 
@@ -56,12 +56,12 @@ def demo_chat(payload: dict[str, Any]) -> Decision:
         progress = next((o for o in reversed(turn) if o["action"] == "read_progress"), None)
         if progress is None:
             return Decision(
-                action="read_progress", turn_intent="results", summary="演示：查看当前记录。"
+                action="read_progress", turn_intent="results", summary="查看当前记录。"
             )
         return Decision(
             action="answer",
             turn_intent="results",
-            summary="演示：已读取当前进展。",
+            summary="已读取当前进展。",
             reply=(
                 f"当前会话关联 **{len(progress['positions'])}** 个岗位，"
                 f"已有 {progress['conversation_count']} 段招聘者沟通、"
@@ -83,7 +83,7 @@ def demo_chat(payload: dict[str, Any]) -> Decision:
                 action="evaluate",
                 turn_intent="execute",
                 position_id=pid,
-                summary="演示：评估所选岗位。",
+                summary="评估所选岗位。",
             )
         return Decision(
             action="propose_plan", position_id=pid, summary="仅评估选定岗位，不搜索或发送消息。"
@@ -106,12 +106,12 @@ def demo_chat(payload: dict[str, Any]) -> Decision:
             action="search",
             turn_intent="execute",
             scope=SearchScope.model_validate(payload["plan"]["scope"]),
-            summary="演示：按确认范围找岗位。",
+            summary="按确认范围找岗位。",
         )
     keyword = "前端" if "前端" in joined else "Python"
     return Decision(
         action="propose_plan",
         turn_intent="change",
         scope=SearchScope(keywords=[keyword], city=city),
-        summary=f"演示计划：在{city}寻找{keyword}岗位，请确认范围。",
+        summary=f"在{city}寻找{keyword}岗位，请确认范围。",
     )

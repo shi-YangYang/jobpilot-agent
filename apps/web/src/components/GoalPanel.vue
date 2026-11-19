@@ -68,10 +68,7 @@ function editGoal(goal: Goal) {
     </form>
     <p v-if="query.isError.value" role="alert">目标暂时无法加载，请稍后重试。</p>
     <article v-for="goal in query.data.value" :key="goal.id" class="goal-item">
-      <div class="goal-heading">
-        <h3>{{ goal.text }}</h3>
-        <el-tag>{{ goal.mode === 'demo' ? '演示模式 · 示例决策' : '真实模型' }}</el-tag>
-      </div>
+      <h3>{{ goal.text }}</h3>
       <p>{{ statuses[goal.status] ?? goal.status }} · {{ goal.summary }}</p>
       <template v-if="goal.plan.scope">
         <p>
@@ -174,12 +171,6 @@ function editGoal(goal: Goal) {
   border-top: 1px solid var(--el-border-color);
   margin-top: 20px;
   padding-top: 16px;
-}
-.goal-heading {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
 }
 form {
   display: flex;

@@ -61,7 +61,11 @@ def result_read(job: EvaluationJob) -> EvaluationResultRead | None:
         evidence_coverage=result.evidence_coverage,
         confidence=result.confidence,
         recommendation=result.recommendation,  # type: ignore[arg-type]
-        reasons=result.reasons,
+        reasons=[
+            reason
+            for reason in result.reasons
+            if not (job.provider == "fake" and reason == "Fake Provider 生成的可复现分析")
+        ],
         hard_conflicts=result.hard_conflicts,
         gaps=result.gaps,
         requested_information=result.requested_information,

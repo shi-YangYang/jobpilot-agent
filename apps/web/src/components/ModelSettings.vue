@@ -129,7 +129,7 @@ async function submit(test: boolean) {
       <el-form-item label="模式">
         <el-select v-model="form.provider" aria-label="模型模式">
           <el-option value="openai-compatible" label="真实模型（OpenAI-compatible）" />
-          <el-option value="fake" label="演示模式" />
+          <el-option value="fake" label="本地规则" />
         </el-select>
       </el-form-item>
       <template v-if="form.provider !== 'fake'">
@@ -167,7 +167,6 @@ async function submit(test: boolean) {
         </el-form-item>
         <el-checkbox v-if="configured" v-model="form.clear_key">清除已存密钥</el-checkbox>
       </template>
-      <p v-else class="subtle">使用示例数据，不调用真实模型。</p>
       <div class="model-actions">
         <el-button
           v-if="form.provider !== 'fake'"
