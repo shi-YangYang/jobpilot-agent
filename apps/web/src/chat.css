@@ -5,9 +5,7 @@
   padding: 0;
 }
 .chat-page {
-  --reading-width: 720px;
   --chat-gutter: clamp(16px, 3vw, 48px);
-  --reading-inset: max(var(--chat-gutter), calc((100% - var(--reading-width)) / 2));
   display: flex;
   height: 100%;
   min-width: 0;
@@ -104,6 +102,9 @@
   font-weight: 600;
 }
 .chat-content {
+  container-type: inline-size;
+  --reading-width: min(720px, calc(100cqi - 2 * var(--chat-gutter)));
+  --reading-inset: calc((100cqi - var(--reading-width)) / 2);
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -155,6 +156,13 @@
   padding: 32px var(--reading-inset) 14px;
   overscroll-behavior: contain;
   overflow-y: auto;
+}
+.chat-messages:not(.is-empty) {
+  /* The scrollbar uses the end gutter without narrowing the message column. */
+  padding-inline-end: 0;
+}
+.chat-messages:not(.is-empty) > * {
+  max-inline-size: var(--reading-width);
 }
 .chat-messages.is-empty {
   display: flex;
@@ -222,9 +230,6 @@
   font-size: 14px;
 }
 .chat-message {
-  display: flex;
-  gap: 12px;
-  align-items: flex-start;
   margin: 0 0 26px;
   overflow-wrap: anywhere;
 }
@@ -232,14 +237,14 @@
   min-width: 0;
   max-width: 100%;
 }
-.assistant-mark {
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
+.chat-speaker .assistant-mark {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
 }
 .chat-speaker {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   flex-wrap: wrap;
   gap: 8px;
   min-height: 24px;
@@ -258,6 +263,7 @@
   font-variant-numeric: tabular-nums;
 }
 .chat-message.user {
+  display: flex;
   justify-content: flex-end;
 }
 .chat-message.user .chat-turn {
@@ -279,7 +285,6 @@
   background: var(--sky-pale);
 }
 .chat-message.history {
-  display: block;
   padding: 14px 18px;
   border-left: 3px solid var(--line);
   background: var(--surface-soft);
@@ -527,7 +532,7 @@
 }
 .chat-actions {
   padding: 15px 17px;
-  margin: 4px 0 12px 44px;
+  margin: 4px 0 12px;
   border: 1px solid var(--line);
   border-radius: 14px;
   background: #f7fbfe;
@@ -656,12 +661,6 @@
   .chat-messages {
     padding-top: 20px;
   }
-  .chat-message {
-    gap: 8px;
-  }
-  .chat-actions {
-    margin-left: 0;
-  }
 }
 @media (max-width: 480px) {
   .chat-header-actions span {
@@ -672,11 +671,6 @@
   }
   .chat-message.user .chat-turn {
     max-width: 90%;
-  }
-  .assistant-mark {
-    width: 28px;
-    height: 28px;
-    border-radius: 9px;
   }
   .chat-welcome {
     padding-bottom: 14px;

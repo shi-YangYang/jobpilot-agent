@@ -252,11 +252,11 @@ async function remove() {
           class="chat-message"
           :class="message.role"
         >
-          <span v-if="message.role === 'assistant'" class="assistant-mark" aria-hidden="true"
-            ><i class="pilot-plane"
-          /></span>
           <div class="chat-turn">
             <div class="chat-speaker">
+              <span v-if="message.role === 'assistant'" class="assistant-mark" aria-hidden="true">
+                <i class="pilot-plane" />
+              </span>
               {{
                 message.role === 'user'
                   ? '你'
