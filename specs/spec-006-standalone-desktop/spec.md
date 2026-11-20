@@ -97,7 +97,7 @@ SQLite 适合本地单用户桌面，但现有 JSONB、部分索引、行锁、`
 - 业务数据为`jobpilot.sqlite`，工作流为`checkpoints.sqlite`，配置为`standalone.json`，均位于userData的`runtime/`。业务库启用WAL、外键、同步持久化、有界锁等待及`BEGIN IMMEDIATE`；外部模型调用不持有写事务。
 - SQLite使用独立Alembic历史；检查点采用持久`AsyncSqliteSaver`。保留UTC、UUID、JSON、金额、密文、唯一索引、父子检查点和pending writes，不以MemorySaver或启动建表替代。
 - 消息和命令轮询使用有界FIFO，每类最多一个活动或等待任务；停止取消队列，执行前核验连接和代际，unknown仍暂停。空地点偏好保持未知，不编造回复。
-- Forge显式排除源`out/`；ASAR审计拒绝旧App/DMG、私有配置和数据库，并检查必要启动资源，避免递归打包旧产物。
+- Forge显式排除源`out/`和构建缓存；ASAR审计拒绝旧App/DMG、私有配置、数据库和已移除的协议 Connector，并检查必要启动资源、无头搜岗入口及Playwright运行依赖，避免递归打包旧产物或遗漏当前功能。
 
 ## 构建与维护
 
@@ -108,7 +108,9 @@ python3 scripts/spec006.py preflight --python /path/to/venv/bin/python --evidenc
 python3 scripts/spec006.py build --stage all --python /path/to/venv/bin/python --evidence /tmp/jobpilot-spec006/build
 ```
 
-产物位于指定目录的`electron-out/`。`--stage backend`重建后端及Electron，`--stage electron`仅重打桌面包，`--stage audit`检查现有包；后两者要求构建资源仍在。清理中间产物后先使用`all`，不能继续引用已删除候选。隔离安装包流程使用同一入口的`accept --candidate <App绝对路径> --evidence <新的隔离目录> --seed <标识>`；按风险选择检查，不为文档维护重跑构建。
+产物位于指定目录的`electron-out/`，同时生成`artifacts.json`和`SHA256SUMS.txt`；没有DMG时构建失败。`--stage backend`重建后端及Electron，`--stage electron`仅重打桌面包，`--stage audit`检查现有包；后两者要求构建资源仍在。清理中间产物后先使用`all`，不能继续引用已删除候选。隔离安装包流程使用同一入口的`accept --candidate <App绝对路径> --evidence <新的隔离目录> --seed <标识>`；按风险选择检查，不为文档维护重跑构建。
+
+GitHub Actions在`main`推送和版本标签上复用上述入口，通过macOS arm64 Runner生成并审计未签名候选，候选与校验清单保留14天。流水线不签名、公证或公开发布DMG；Windows Runner只执行桌面源码检查，Windows独立安装包仍属于后续交付。
 
 ### 数据迁移与回滚
 

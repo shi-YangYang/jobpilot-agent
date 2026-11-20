@@ -16,6 +16,14 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_PYTHON = "/tmp/jobpilot-spec006/implementation/venv/bin/python"
 
 
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("command", choices=["preflight", "test", "build", "accept"])
@@ -80,9 +88,15 @@ def main():
             run(["pnpm","make","--arch=arm64"],ROOT/"apps/desktop",{"JOBPILOT_STANDALONE_RESOURCES":str(resources),"JOBPILOT_DESKTOP_OUT_DIR":str(output)})
         run([args.python,str(ROOT/"scripts/audit_standalone.py"),str(output/"JobPilotCompanion-darwin-arm64/JobPilotCompanion.app")])
         artifacts=[]
-        for file in (output/"make").rglob("*.dmg"):
-            artifacts.append({"path":str(file),"bytes":file.stat().st_size,"sha256":hashlib.sha256(file.read_bytes()).hexdigest()})
-        (evidence/"artifacts.json").write_text(json.dumps(artifacts,indent=2))
+        checksums=[]
+        for file in sorted((output/"make").rglob("*.dmg")):
+            digest=sha256_file(file)
+            artifacts.append({"path":str(file),"bytes":file.stat().st_size,"sha256":digest})
+            checksums.append(f"{digest}  {file.name}")
+        if not artifacts:
+            raise SystemExit("standalone build produced no DMG")
+        (evidence/"artifacts.json").write_text(json.dumps(artifacts,indent=2)+"\n")
+        (evidence/"SHA256SUMS.txt").write_text("\n".join(checksums)+"\n")
         print(json.dumps(artifacts,indent=2))
     else:
         if not args.candidate or not Path(args.candidate).is_absolute(): parser.error("absolute candidate required")

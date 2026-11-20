@@ -175,7 +175,8 @@ SQLite 桌面证据与旧 PostgreSQL 证据不能互相替代；跨数据库迁�
 - 只有版本 Tag 在全部门禁通过后发布前后端镜像到 GitHub Container Registry；
 - 镜像使用版本号和提交摘要等不可变标签；普通分支不发布 `latest`；
 - 当前本地应用没有公网部署目标，CD 只负责发布可复现镜像和 Compose 发布材料。
-- 以上容器 CI 保留；Spec 006 Mac App/DMG 使用本机原生构建和独立安装包验收，不把容器 CI 等同于桌面发布通过，也未新增 Windows 独立版交付承诺。
+- Windows Runner 执行桌面源码检查，不生成旧 Docker 版安装包；`main` 推送和版本标签在 macOS arm64 Runner 上按 Spec 006 原生构建、审计独立 DMG，并保留限期下载的未签名候选及 SHA-256 清单；
+- 流水线候选不等于公开桌面发布，不执行签名、公证或 GitHub Release，也未新增 Windows 独立版交付承诺。
 
 ## 故障与恢复边界
 

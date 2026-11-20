@@ -66,6 +66,8 @@
 
 源码工具链为 Node.js `24.13.0`、pnpm `11.20.0`、Python `3.13` 和 uv，依赖以锁文件为准。独立桌面构建与隔离验证入口为 `scripts/spec006.py`，通过 `--python` 指定已安装项目依赖的 Python 环境；详细命令见 [Spec 006 构建与维护](specs/spec-006-standalone-desktop/spec.md#构建与维护)。
 
+GitHub Actions 会在 Pull Request 和 `main` 上执行容器质量门禁与 Windows 桌面源码检查；`main` 推送及版本标签还会在 macOS arm64 Runner 上构建、审计独立 DMG，并保留 14 天的未签名候选和 SHA-256 清单。版本标签在上述门禁通过后发布版本化后端、前端容器镜像。流水线不会公开发布 DMG；Windows 独立安装包、macOS 签名与公证仍待后续完成。
+
 桌面开发版使用 Docker Desktop。安装 `apps/desktop` 的依赖并启动 Docker Desktop 后，在项目根目录运行 `npm start`。首次启动会从 `.env.example` 创建 `.env`。已有 `.env` 时直接使用其中的配置，包括自定义的 PostgreSQL 连接。
 
 源码中的只读搜岗已接入无头浏览器：在专用 BOSS 窗口登录并关闭后，新搜索任务无需保持该窗口可见。运行时需本机安装 Chrome／Edge，或已有匹配的 Playwright Chromium；不会自动下载浏览器，也不会回退为纯协议读取。此路径仍待真实 BOSS 兼容性验证，现有 App／DMG 尚未更新。

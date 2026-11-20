@@ -9,6 +9,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+
+env:
+  NODE_VERSION: 24.13.0
+  PNPM_VERSION: 11.20.0
+  PYTHON_VERSION: "3.13"
+
 jobs:
   quality:
     runs-on: ubuntu-latest
@@ -77,7 +86,8 @@ jobs:
           docker compose --project-name jobpilot-spec003-ci -f compose.yaml -f compose.spec003.yaml down -v --remove-orphans
           docker compose --project-name jobpilot-spec003-ci-production -f compose.yaml down -v --remove-orphans
 
-  companion-windows:
+  desktop-windows-check:
+    name: Desktop checks (Windows x64)
     runs-on: windows-latest
     timeout-minutes: 35
     steps:
@@ -87,13 +97,13 @@ jobs:
       - name: Setup exact Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: 24.13.0
+          node-version: ${{ env.NODE_VERSION }}
 
       - name: Setup exact pnpm
         shell: pwsh
         run: |
           corepack enable
-          corepack prepare pnpm@11.20.0 --activate
+          corepack prepare pnpm@${{ env.PNPM_VERSION }} --activate
           node --version
           pnpm --version
 
@@ -104,62 +114,123 @@ jobs:
           git config --global --add url."https://github.com/".insteadOf "ssh://git@github.com/"
           git config --global --add url."https://github.com/".insteadOf "git@github.com:"
 
-      - name: Install Companion dependencies
+      - name: Verify installed Chromium browser
+        shell: pwsh
+        run: |
+          $candidates = @(
+            "${env:ProgramFiles}\Google\Chrome\Application\chrome.exe",
+            "${env:ProgramFiles}\Microsoft\Edge\Application\msedge.exe",
+            "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+          )
+          $browser = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+          if (-not $browser) { throw "Chrome or Edge is required for headless connector fixtures" }
+          & $browser --version
+
+      - name: Install desktop dependencies
         working-directory: apps/desktop
         run: pnpm install --frozen-lockfile
 
-      - name: Check Companion formatting
+      - name: Check desktop formatting
         working-directory: apps/desktop
         run: pnpm format
 
-      - name: Lint Companion
+      - name: Lint desktop
         working-directory: apps/desktop
         run: pnpm lint
 
-      - name: Type-check Companion
+      - name: Type-check desktop
         working-directory: apps/desktop
         run: pnpm typecheck
 
-      - name: Test Companion synthetic connector fixtures
+      - name: Test desktop synthetic fixtures
         working-directory: apps/desktop
         run: pnpm test
 
-      - name: Build unsigned Windows x64 installer
+      - name: Build desktop TypeScript
         working-directory: apps/desktop
-        run: |
-          pnpm build
-          pnpm make -- --platform win32 --arch x64
-          @(
-            Get-ChildItem -LiteralPath out/make -File -Recurse
-            Get-Item -LiteralPath out/JobPilotCompanion-win32-x64/JobPilotCompanion.exe
-            Get-Item -LiteralPath out/JobPilotCompanion-win32-x64/resources/app.asar
-          ) | ForEach-Object {
-            $hash = Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256
-            "$($hash.Hash.ToLowerInvariant())  $($_.FullName.Substring($PWD.Path.Length + 1).Replace('\', '/'))"
-          } | Set-Content -LiteralPath out/SHA256SUMS.txt -Encoding utf8
+        run: pnpm build
 
-      - name: Verify packaged desktop runtime resources
+  desktop-macos-arm64:
+    name: Build standalone macOS arm64 DMG
+    if: github.event_name == 'push'
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+
+      - name: Setup exact Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Setup exact pnpm
+        run: |
+          corepack enable
+          corepack prepare pnpm@${{ env.PNPM_VERSION }} --activate
+          node --version
+          pnpm --version
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.7"
+          enable-cache: true
+          cache-dependency-glob: apps/api/uv.lock
+
+      - name: Install locked backend dependencies
+        working-directory: apps/api
+        run: uv sync --frozen --all-groups
+
+      - name: Install locked web dependencies
+        working-directory: apps/web
+        run: pnpm install --frozen-lockfile
+
+      - name: Install locked desktop dependencies
         working-directory: apps/desktop
-        shell: pwsh
-        run: |
-          $runtime = 'out/JobPilotCompanion-win32-x64/resources/runtime'
-          @('compose.desktop.yaml', 'runtime-manifest.json', '.env.desktop.example') | ForEach-Object {
-            if (-not (Test-Path -LiteralPath (Join-Path $runtime $_))) { throw "missing runtime resource: $_" }
-          }
+        run: pnpm install --frozen-lockfile
 
-      - name: Upload unsigned Companion artifacts
+      - name: Verify standalone build prerequisites
+        run: |
+          python3 scripts/spec006.py preflight \
+            --python "$GITHUB_WORKSPACE/apps/api/.venv/bin/python" \
+            --evidence /tmp/jobpilot-spec006/ci
+
+      - name: Build and audit unsigned standalone DMG
+        run: |
+          python3 scripts/spec006.py build \
+            --python "$GITHUB_WORKSPACE/apps/api/.venv/bin/python" \
+            --evidence /tmp/jobpilot-spec006/ci
+
+      - name: Collect unsigned DMG and checksums
+        run: |
+          destination="$RUNNER_TEMP/jobpilot-macos-arm64"
+          mkdir -p "$destination"
+          find /tmp/jobpilot-spec006/ci/electron-out/make -type f -name '*.dmg' \
+            -exec cp {} "$destination/" \;
+          test -n "$(find "$destination" -type f -name '*.dmg' -print -quit)"
+          cp /tmp/jobpilot-spec006/ci/artifacts.json "$destination/artifacts.json"
+          cp /tmp/jobpilot-spec006/ci/SHA256SUMS.txt "$destination/SHA256SUMS.txt"
+          cat "$destination/SHA256SUMS.txt"
+
+      - name: Upload unsigned macOS arm64 candidate
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: jobpilot-companion-windows-x64-unsigned
-          path: |
-            apps/desktop/out/make/**
-            apps/desktop/out/JobPilotCompanion-win32-x64/**
-            apps/desktop/out/SHA256SUMS.txt
+          name: jobpilot-macos-arm64-unsigned-${{ github.sha }}
+          path: ${{ runner.temp }}/jobpilot-macos-arm64/**
           if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
 
-  publish:
+  publish-containers:
+    name: Publish versioned containers
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [quality, companion-windows]
+    needs: [quality, desktop-windows-check, desktop-macos-arm64]
     runs-on: ubuntu-latest
     permissions:
       contents: read

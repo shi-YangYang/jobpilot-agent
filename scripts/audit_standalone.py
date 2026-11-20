@@ -27,8 +27,12 @@ const privateFiles = entries.filter((name) => {
     /\.(sqlite|db)$/i.test(basename);
 });
 const required = ["package.json", "dist/src/main.js", "src/bootstrap.html",
-  "dist/src/bootstrap.js", "src/control.html", "dist/src/control.js", "dist/src/preload.js"];
+  "dist/src/bootstrap.js", "src/control.html", "dist/src/control.js", "dist/src/preload.js",
+  "dist/src/headless-search.js", "dist/src/connectors/boss/headless-browser.js",
+  "node_modules/playwright-core/package.json"];
 const missing = required.filter((name) => !entries.includes(name));
+const forbidden = ["dist/src/connectors/boss/protocol-search.js"];
+const forbiddenPresent = forbidden.filter((name) => entries.includes(name));
 let payloadBytes = 0;
 for (const name of entries) {
   const entry = asar.statFile(archive, name, false);
@@ -36,7 +40,8 @@ for (const name of entries) {
 }
 console.log(JSON.stringify({entries: entries.length, payload_bytes: payloadBytes,
   generated_count: generated.length, generated_examples: generated.slice(0, 5),
-  private_count: privateFiles.length, missing_required: missing}));
+  private_count: privateFiles.length, missing_required: missing,
+  forbidden_present: forbiddenPresent}));
 '''
 asar_result=subprocess.run(['node','-e',asar_probe,str(asar_module),str(asar_path)],
     capture_output=True,text=True)
@@ -51,6 +56,8 @@ else:
         failures.append('app.asar: private_files')
     if asar_summary['missing_required']:
         failures.append('app.asar: missing_required_resources')
+    if asar_summary['forbidden_present']:
+        failures.append('app.asar: forbidden_protocol_connector')
 for file in root.rglob('*'):
     if file.is_symlink() and not file.resolve().is_relative_to(root): failures.append(str(file))
     if not file.is_file(): continue

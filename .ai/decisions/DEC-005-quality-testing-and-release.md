@@ -45,3 +45,10 @@ related_specs: []
 - 用户批准：逐项选择上述静态检查、前后端测试、Playwright、GitHub Actions 和 Tag 发布策略；
 - 日期：2026-08-21；
 - 相关 Spec：无。本决定是仓库级工程与发布基线。
+
+## 独立桌面流水线补充（2026-11-20）
+
+- Pull Request 和 `main` 继续执行既有容器质量门禁；Windows Runner 只检查桌面格式、Lint、类型、合成测试和 TypeScript 构建，不再生成已过时的 Docker 版 Windows 安装包；
+- `main` 推送及版本标签使用 macOS arm64 Runner，按锁文件安装工具链，通过 `scripts/spec006.py` 构建并审计独立 DMG，输出 `artifacts.json` 和 `SHA256SUMS.txt`，候选仅作为限期保留的内部流水线产物；
+- 版本标签须等待容器质量门禁、Windows 桌面检查和 macOS 独立候选构建通过，之后才发布版本化容器镜像；普通分支仍不发布镜像；
+- 流水线不创建公开 DMG Release，不改变未签名、未公证和 Windows 独立版尚未交付的边界。

@@ -13,7 +13,9 @@ const runtimeResources = [
 ];
 
 module.exports = {
-  ...(process.env.JOBPILOT_DESKTOP_OUT_DIR ? { outDir: process.env.JOBPILOT_DESKTOP_OUT_DIR } : {}),
+  ...(process.env.JOBPILOT_DESKTOP_OUT_DIR
+    ? { outDir: process.env.JOBPILOT_DESKTOP_OUT_DIR }
+    : {}),
   packagerConfig: {
     asar: true,
     name: "JobPilotCompanion",
@@ -26,6 +28,7 @@ module.exports = {
       /^\/tests/,
       /^\/dist\/tests/,
       /^\/test-results/,
+      /^\/(?:__pycache__|\.cache|\.pytest_cache|\.ruff_cache|\.vite|coverage|playwright-report)(?:\/|$)/,
     ],
     download: {
       checksums: {
@@ -51,7 +54,10 @@ module.exports = {
         );
         mkdirSync(targetDirectory, { recursive: true });
         if (process.env.JOBPILOT_STANDALONE_RESOURCES) {
-          cpSync(process.env.JOBPILOT_STANDALONE_RESOURCES, targetDirectory, {recursive: true, verbatimSymlinks: true});
+          cpSync(process.env.JOBPILOT_STANDALONE_RESOURCES, targetDirectory, {
+            recursive: true,
+            verbatimSymlinks: true,
+          });
           continue;
         }
         for (const resource of runtimeResources) {
