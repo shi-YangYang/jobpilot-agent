@@ -10,6 +10,9 @@ importers:
       electron-squirrel-startup:
         specifier: 1.0.1
         version: 1.0.1(supports-color@8.1.1)
+      playwright-core:
+        specifier: 1.62.1
+        version: 1.62.1
     devDependencies:
       "@electron-forge/cli":
         specifier: 7.11.2

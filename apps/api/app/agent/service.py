@@ -415,7 +415,7 @@ async def execute_tool(
             search_task_id=task.id,
             date_bucket=automation.local_day_bounds(config.timezone)[2],
             status="planned",
-            counts={"discovered": 0, "evaluated": 0, "contacted": 0},
+            counts={"discovered": 0, "evaluated": 0, "contacted": 0, "accepted_by_position": {}},
             budget_snapshot={
                 **automation.budget_snapshot(config),
                 "goal_version": goal.version,
@@ -427,7 +427,7 @@ async def execute_tool(
         op.reference = str(command.id)
         goal.pending_ref = f"search:{command.id}"
         goal.status = "waiting_tool"
-        goal.waiting_reason = "等待桌面 BOSS 搜索，请打开 BOSS 工作区并登录。"
+        goal.waiting_reason = "等待桌面完成后台搜索；首次使用请先登录 BOSS。"
         observation.update(
             {"status": "requested", "scope": scope.model_dump(), "run_id": str(run.id)}
         )
@@ -560,6 +560,33 @@ async def execute_tool(
     await session.commit()
 
 
+def _document_read_summary(code: str) -> str | None:
+    parts = code.split(":")
+    if len(parts) != 4 or parts[0] not in {"public_docs_partial", "public_docs_unavailable"}:
+        return None
+    good, missing = parts[1:3]
+    if not all(value.isascii() and value.isdecimal() and len(value) <= 3 for value in (good, missing)):
+        return None
+    obtained, skipped = int(good), int(missing)
+    if not 1 <= skipped <= 50 or obtained + skipped > 50 or (obtained == 0) != (parts[0] == "public_docs_unavailable"):
+        return None
+    reason = {
+        "missing": "页面没有提供正文",
+        "ambiguous": "正文无法唯一确定",
+        "empty": "正文为空",
+        "short": "正文过短，无法确认完整",
+        "truncated": "页面只提供了部分正文",
+        "placeholder": "页面只提供了提示文字",
+        "oversize": "正文超出可处理的长度",
+        "invalid": "内容未通过职位描述校验",
+        "identity": "该详情页与搜索结果的岗位或公司无法核对",
+    }.get(parts[3])
+    if reason is None:
+        return None
+    label = "原因" if skipped == 1 else "首个原因"
+    return f"已核实 {obtained} 份完整职位描述，另有 {skipped} 份未采用。{label}：{reason}。"
+
+
 async def refresh_wait(session: AsyncSession, goal: AgentGoal) -> None:
     if not goal.pending_ref:
         return
@@ -568,45 +595,87 @@ async def refresh_wait(session: AsyncSession, goal: AgentGoal) -> None:
         command = await session.get(AutomationAction, UUID(reference))
         if command is None or command.status in {"planned", "executing"}:
             return
+        run = await session.get(AutomationRun, command.run_id) if command.run_id else None
+        counts = run.counts if run and run.agent_goal_id == goal.id else {}
+        ids = list(counts.get("accepted_by_position", {}))
+        goal.position_ids = list(dict.fromkeys([*goal.position_ids, *ids]))[:100]
+        read = counts.get("search_read")
+        goal.observations = [
+            *goal.observations[-19:],
+            {
+                "action": "search_result",
+                "source": "external",
+                "run_id": str(run.id) if run else None,
+                "search_read": read,
+                "position_ids": ids,
+            },
+        ]
+        lines = []
+        if read is not None:
+            lines.append(f"页面显示 {read['visible_job_count']} 个岗位。")
+            if skipped := read.get("anonymous_skipped_count", 0):
+                lines.append(f"其中 {skipped} 个岗位未公开公司，已跳过，未打开详情。")
+            if read["protocol_job_count"] is None:
+                lines.append("本次没有取得可核对的接口列表。")
+            else:
+                lines.append(
+                    f"接口列表有 {read['protocol_job_count']} 条，"
+                    f"其中 {read['indexed_job_count']} 条与本页岗位身份一致。"
+                )
+        if ids:
+            lines.append(f"本次找到 {len(ids)} 个符合条件的岗位。")
+        elif counts.get("discovered", 0) and "accepted_by_position" in counts:
+            lines.append(f"已核对的 {counts['discovered']} 条岗位详情均未通过本次筛选。")
+        else:
+            lines.append("本次没有取得可展示的岗位详情，不能据此判断是否有匹配岗位。")
         if command.status == "unknown":
             goal.status, goal.waiting_reason = (
                 "unknown",
                 "搜索结果不确定，请人工核对，不会自动重试。",
             )
         elif command.status != "succeeded":
-            goal.status, goal.waiting_reason = (
-                "waiting_user",
-                "搜索未完成，请检查 BOSS 登录与助手设置后继续。",
-            )
+            city_not_verified = command.result_code in {
+                "connector_fail_closed:city_code_unresolved",
+                "connector_fail_closed:city_code_ambiguous",
+            }
+            goal.status = "waiting_user"
+            code = command.result_code or ""
+            if city_not_verified:
+                goal.waiting_reason = "请先在 BOSS 搜索页选择目标城市，再继续搜索。"
+            elif code == "connector_fail_closed:headless_browser_missing":
+                goal.waiting_reason = "未找到后台浏览器，请安装 Chrome 或 Edge 后重试。"
+            elif code in {"connector_fail_closed:manual_login_required", "connector_fail_closed:login_required"}:
+                goal.waiting_reason = "BOSS 登录已失效，请打开 BOSS 工作区登录，关闭后可继续后台搜索。"
+            elif code in {"connector_fail_closed:captcha_visible", "connector_fail_closed:risk_control_visible", "connector_fail_closed:page_blocked"}:
+                goal.waiting_reason = "BOSS 要求安全验证，后台搜索已停止；请打开 BOSS 工作区处理后再继续。"
+            elif document_result := _document_read_summary(code):
+                goal.waiting_reason = document_result
+            elif code.startswith("connector_fail_closed:detail_missing:company:"):
+                goal.waiting_reason = "未能核实详情中的公司，未采用该岗位。"
+            elif code.startswith("connector_fail_closed:detail_missing:"):
+                labels = {"title": "岗位名称", "company": "公司", "city": "地点", "exp": "经验", "edu": "学历"}
+                fields = [labels[k] for k in code.rsplit(":", 1)[-1].split(".") if k in labels]
+                suffix = f"（{'、'.join(fields)}）" if fields else ""
+                goal.waiting_reason = f"岗位详情资料不足{suffix}，未采用该岗位。"
+            elif code == "connector_fail_closed:detail_metadata_incomplete":
+                goal.waiting_reason = "岗位详情资料不足，未采用该岗位。"
+            else:
+                goal.waiting_reason = "搜索未完成，请在 BOSS 工作区查看当前状态后继续。"
         else:
-            run = await session.get(AutomationRun, command.run_id)
-            from app.models import PlatformPosition
-
-            mappings = (await session.scalars(select(PlatformPosition))).all()
-            ids = [
-                str(p.position_id)
-                for p in mappings
-                if run and str(run.search_task_id) in p.source_task_ids
-            ]
-            goal.position_ids = list(dict.fromkeys([*goal.position_ids, *ids]))[:100]
-            goal.observations = [
-                *goal.observations[-19:],
-                {"action": "search_result", "source": "external", "position_ids": ids},
-            ]
             goal.status, goal.active_slot, goal.waiting_reason = "completed", None, None
-            goal.summary = (
-                f"本次找到 {len(set(ids))} 个岗位。" if ids else "本次未找到符合条件的岗位。"
-            )
-            if goal.chat_enabled:
-                from app.agent.chat import append_message
+        if goal.waiting_reason:
+            lines.append(goal.waiting_reason)
+        goal.summary = "".join(lines)
+        if goal.chat_enabled:
+            from app.agent.chat import append_message
 
-                await append_message(
-                    session,
-                    goal,
-                    key=f"search-result:{reference}",
-                    role="assistant",
-                    body=goal.summary,
-                )
+            await append_message(
+                session,
+                goal,
+                key=f"search-result:{reference}",
+                role="assistant",
+                body=goal.summary,
+            )
     else:
         job = await session.get(EvaluationJob, UUID(reference))
         if job is None or job.status in {"queued", "running"}:

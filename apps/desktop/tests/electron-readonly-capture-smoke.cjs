@@ -36,7 +36,7 @@ app.whenReady().then(async () => {
         webSecurity: true,
       },
     });
-    await window.loadURL(`${fixture.origin}/web/geek/job`);
+    await window.loadURL(`${fixture.origin}/web/geek/jobs`);
     const electronDebugger = window.webContents.debugger;
     const debuggerPort = {
       attach: (version) => electronDebugger.attach(version),
@@ -50,6 +50,7 @@ app.whenReady().then(async () => {
           : electronDebugger.sendCommand(method, params),
     };
     capture = new BossReadOnlyNetworkCapture(debuggerPort, fixture.origin);
+    capture.navigate(window.webContents.getURL());
     await capture.start();
     const loaded = new Promise((resolve, reject) => {
       const timeout = setTimeout(

@@ -1,3 +1,4 @@
+import type { VisibleEmployerCard } from "./detail-identity";
 import { runtimeVisibleFunction } from "./selectors";
 
 export interface BossReadOnlyJobAccess {
@@ -10,6 +11,14 @@ export interface BossReadOnlyJobCandidate extends BossReadOnlyJobAccess {
   company: string;
 }
 
+// A keyword POST discloses a list, never a capability to request a detail.
+export type BossSearchCandidate = BossReadOnlyJobCandidate | (
+  Pick<BossReadOnlyJobCandidate, "job_id" | "title" | "company"> & {
+    list_only: true;
+    security_id?: never;
+  }
+);
+
 export interface BossReadOnlyJobIndexSummary {
   schema_version: "boss-readonly-job-index-v1";
   ready: boolean;
@@ -21,6 +30,8 @@ export interface BossReadOnlyJobIndexSummary {
   http_ok_count: number;
   schema_valid_count: number;
   visible_record_count: number;
+  first_disclosed_company_source: "field" | "company_name" | "boss_name" | "none";
+  first_disclosed_company_matches_link: "matched" | "mismatch" | "missing";
   api_record_count: number;
   captured_record_count: number;
   job_id_match_count: number;
@@ -32,6 +43,7 @@ export interface BossReadOnlyJobIndexSummary {
 }
 
 export interface BossReadOnlyJobIndexProbe extends BossReadOnlyJobIndexSummary {
+  visible_cards?: VisibleEmployerCard[];
   records: BossReadOnlyJobAccess[];
 }
 
@@ -40,14 +52,15 @@ export function splitBossReadOnlyJobIndexProbe(
 ): {
   records: BossReadOnlyJobAccess[];
   summary: BossReadOnlyJobIndexSummary;
+  visibleCards: VisibleEmployerCard[];
 } {
-  const { records, ...summary } = probe;
-  return { records, summary };
+  const { records, visible_cards: visibleCards = [], ...summary } = probe;
+  return { records, visibleCards, summary };
 }
 
 export function createBossReadOnlyJobIndexProbeScript(
   runtimeOrigin: string,
-  capturedJobCandidates: BossReadOnlyJobCandidate[] = [],
+  capturedJobCandidates: BossSearchCandidate[] = [],
 ): string {
   return `(async () => {
     const visible = ${runtimeVisibleFunction};
@@ -65,6 +78,7 @@ export function createBossReadOnlyJobIndexProbeScript(
       http_ok_count: 0,
       schema_valid_count: 0,
       visible_record_count: 0,
+      first_disclosed_company_source: "none", first_disclosed_company_matches_link: "missing",
       api_record_count: 0,
       captured_record_count: 0,
       job_id_match_count: 0,
@@ -87,16 +101,19 @@ export function createBossReadOnlyJobIndexProbeScript(
     };
     const roots = [...document.querySelectorAll('.job-list-container,.job-list-box,.search-job-result')].filter(visible);
     const cards = roots.length === 1 ? [...roots[0].querySelectorAll('.job-card-wrap')].filter(visible) : [];
-    const visibleRecords = cards.flatMap((card) => {
+    const disclosedCards = cards.filter(card => ![...card.querySelectorAll('.boss-info.is-anonymous')].some(visible));
+    const visibleRecords = disclosedCards.flatMap((card) => {
       const links = [...card.querySelectorAll('a[href*="/job_detail/"]')].filter(visible);
       const link = links.find((candidate) => {
         try { return /^\\/job_detail\\/[0-9A-Za-z_~-]{6,}\\.html$/u.test(new URL(candidate.href, current.href).pathname); }
         catch { return false; }
       });
       if (!link) return [];
-      const jobId = new URL(link.href, current.href).pathname.match(/^\\/job_detail\\/([0-9A-Za-z_~-]{6,})\\.html$/u)?.[1] || '';
-      const title = firstText(card, ['.job-name']);
-      const company = firstText(card, ['.company-name', '.boss-name']);
+      const cardUrl = new URL(link.href, current.href);
+      if (cardUrl.origin !== current.origin || cardUrl.username || cardUrl.password) return [];
+      const jobId = cardUrl.pathname.match(/^\\/job_detail\\/([0-9A-Za-z_~-]{6,})\\.html$/u)?.[1] || '';
+      const title = firstText(card, ['[data-field="title"]','.job-name']);
+      const company = firstText(card, ['[data-field="company"]','.company-name', '.boss-name']);
       return jobId && title && company ? [{ jobId, title, company }] : [];
     });
     const allowedPaths = new Set([
@@ -125,18 +142,39 @@ export function createBossReadOnlyJobIndexProbeScript(
     }).filter((resource, index, candidates) => candidates.findIndex((candidate) => candidate.href === resource.href) === index);
     const hasCapturedEvidence = capturedJobCandidates.length > 0;
     const summary = empty(unknownQueryParameterNames.length > 0 ? 'search_api_query_not_allowed' : allowedResources.length === 0 && !hasCapturedEvidence ? resources.length === 0 ? 'search_api_resource_missing' : 'search_api_resource_disallowed' : 'search_api_not_requested');
+    if (cards.length <= 50 && disclosedCards.length === visibleRecords.length &&
+        visibleRecords.every(r => r.title.length <= 300 && r.company.length <= 300) &&
+        new Set(visibleRecords.map(r=>r.jobId)).size === visibleRecords.length) {
+      summary.visible_cards = visibleRecords.map(r => ({id:r.jobId, path:'/job_detail/'+r.jobId+'.html', title:r.title, company:r.company}));
+    }
     summary.resource_candidate_count = resources.length;
     summary.allowed_resource_count = allowedResources.length;
-    summary.visible_record_count = visibleRecords.length;
+    summary.visible_record_count = cards.length;
+    const firstCard = disclosedCards[0];
+    if (firstCard) {
+      const source = [['[data-field="company"]','field'],['.company-name','company_name'],['.boss-name','boss_name']].find(([sel]) => textOf(firstCard.querySelector(sel)));
+      const links = [...firstCard.querySelectorAll('.boss-info')].filter(visible);
+      if (source) {
+        summary.first_disclosed_company_source = source[1];
+        if (links.length === 1 && typeof links[0].innerText === 'string' && links[0].innerText.trim()) {
+          const clean = value => value.trim().replace(/\\s+/gu, ' ');
+          summary.first_disclosed_company_matches_link = clean(links[0].innerText) === clean(textOf(firstCard.querySelector(source[0]))) ? 'matched' : 'mismatch';
+        }
+      }
+    }
     summary.captured_record_count = capturedJobCandidates.length;
     summary.query_parameter_names = queryParameterNames;
     summary.unknown_query_parameter_names = unknownQueryParameterNames;
+    if (visibleRecords.length !== disclosedCards.length) {
+      summary.reason = 'search_api_identity_incomplete';
+      return summary;
+    }
     if ((allowedResources.length === 0 && !hasCapturedEvidence) || visibleRecords.length === 0) return summary;
     if (capturedJobCandidates.length === 0 || capturedJobCandidates.length > 100) {
       summary.reason = 'search_api_capture_missing';
       return summary;
     }
-    const jobs = capturedJobCandidates.filter((job) => job && typeof job === 'object' && typeof job.job_id === 'string' && /^[0-9A-Za-z_~-]{6,}$/u.test(job.job_id) && typeof job.security_id === 'string' && job.security_id.length >= 16 && job.security_id.length <= 512 && typeof job.title === 'string' && job.title.length > 0 && job.title.length <= 300 && typeof job.company === 'string' && job.company.length > 0 && job.company.length <= 300);
+    const jobs = capturedJobCandidates.filter((job) => job && typeof job === 'object' && typeof job.job_id === 'string' && /^[0-9A-Za-z_~-]{6,}$/u.test(job.job_id) && ((job.list_only === true && job.security_id === undefined) || (typeof job.security_id === 'string' && job.security_id.length >= 16 && job.security_id.length <= 512)) && typeof job.title === 'string' && job.title.length > 0 && job.title.length <= 300 && typeof job.company === 'string' && job.company.length > 0 && job.company.length <= 300);
     if (jobs.length !== capturedJobCandidates.length) {
       summary.reason = 'search_api_schema_invalid';
       return summary;
@@ -147,15 +185,15 @@ export function createBossReadOnlyJobIndexProbeScript(
     summary.job_id_match_count = visibleRecords.filter((visibleRecord) => jobs.filter((job) => job.job_id === visibleRecord.jobId).length === 1).length;
     summary.title_match_count = visibleRecords.filter((visibleRecord) => jobs.some((job) => job.job_id === visibleRecord.jobId && normalizeIdentity(job.title) === normalizeIdentity(visibleRecord.title))).length;
     summary.company_match_count = visibleRecords.filter((visibleRecord) => jobs.some((job) => job.job_id === visibleRecord.jobId && normalizeIdentity(job.company) === normalizeIdentity(visibleRecord.company))).length;
-    const records = visibleRecords.flatMap((visibleRecord) => {
+    const matched = visibleRecords.flatMap((visibleRecord) => {
       const matches = jobs.filter((job) => job.job_id === visibleRecord.jobId);
       if (matches.length !== 1) return [];
       const job = matches[0];
       const identityMatches = normalizeIdentity(job.title) === normalizeIdentity(visibleRecord.title) && normalizeIdentity(job.company) === normalizeIdentity(visibleRecord.company);
-      return identityMatches ? [{ job_id: visibleRecord.jobId, security_id: job.security_id }] : [];
+      return identityMatches ? [job] : [];
     });
-    summary.identity_match_count = records.length;
-    if (records.length !== visibleRecords.length) {
+    summary.identity_match_count = matched.length;
+    if (matched.length !== visibleRecords.length) {
       summary.reason = 'search_api_identity_incomplete';
       return { ...summary, records: [] };
     }
@@ -163,7 +201,7 @@ export function createBossReadOnlyJobIndexProbeScript(
       ...summary,
       ready: true,
       reason: 'search_api_index_ready',
-      records,
+      records: matched.filter(job => job.list_only !== true).map(({job_id, security_id}) => ({job_id, security_id})),
     };
   })()`;
 }

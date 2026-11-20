@@ -4,14 +4,20 @@
 
 | 字段 | 当前值 |
 | --- | --- |
-| 最后更新 | 2026-11-19 |
+| 最后更新 | 2026-11-20 |
 | 项目阶段 | Mac 独立桌面、目标 Agent、设置导航与独立聊天已交付 |
 | 代码状态 | Spec 001～011 均已实现。Spec 011 独立验收通过，本机 App/DMG 已更新。Git 状态以当前工作区为准。 |
 | Git 仓库 | `origin = git@github.com:shi-YangYang/jobpilot-agent.git`，默认分支 `main` |
 | 当前 Spec | [Spec 011 按指令直接找岗](../specs/spec-011-remove-risk-acknowledgement/spec.md) |
-| 当前任务 | 助手在用户明确提出找岗需求时直接搜索。岗位分析按需启动，旧待确认会话等待新指令。见 [DEC-021](decisions/DEC-021-direct-job-requests.md)。 |
+| 当前任务 | 用户确认只保留真实无头浏览器：登录与验证使用可见 BOSS 专用窗口，关闭后由独立 Chromium/Chrome headless 进程只读搜索并渲染完整 JD；纯协议实现、请求模板捕获与回退路径已删除。每次最多读取 15 个岗位，详情间隔至少 4 秒，搜索任务领取间隔至少 45 秒，单任务串行且失败不自动重试。2026-11-20 真实站连续验证后出现 BOSS `code=32` 访问限制，页面提示当日 19:13 前勿频繁刷新；已关闭窗口并停止访问。用户要求本轮不再运行测试或真实站验证，App/DMG 未更新。 |
 | 当前协调运行时 | Codex 下的 GPT |
 | 备用协调运行时 | OpenCode 下的 DeepSeek |
+
+## 当前无头搜岗证据
+
+- 实际 Chromium + 回环合成站/API：关闭 BOSS 窗口时原入口不领取任务；新入口领取一次，读取当次 2 条列表及 2 份渲染完整 JD，发送为 0；同词再次搜索使用新响应。初始验证码/风控阻断后续搜索，截断正文不发布。6 项相关检查、返工定向检查及独立复验通过。随后真实 FastAPI/文件 SQLite 链路通过：聊天 API 创建任务，主入口调用无头读取，岗位及完整 JD 入库各 2 条，SQLite 独立查询一致，发送 0；此证据不代表真实 BOSS 已验收。实际 Electron 主入口、专用 Session、真实关窗及自然轮询也已验证：窗口 1→0，关窗后仍取得 2 份完整 JD 并入库；默认 Session 无合成 Cookie，轮换 Cookie 仅写回专用 Session。程序退出且后端凭据已撤销；Playwright 退出包装出现对象已销毁异常，保留退出码 1，不伪写为整条 harness 通过。
+- 代码入口：`apps/desktop/src/headless-search.ts`、`apps/desktop/src/connectors/boss/headless-browser.ts`；浏览器复用本机 Chrome/Edge 或已安装的匹配 Chromium，不回退有头窗口或纯协议。观察到登录、验证码、风控、访问限制或浏览器基础设施失败时直接停止。
+- 原始本地证据：`/private/tmp/jobpilot-search-stop.aOilz0jg/headless/`；既有合成与独立复验证据只覆盖调整前候选。最新的协议删除与节奏收敛按用户要求未运行测试或真实站验证，不以旧证据替代。当前仅本地提交，不推送。
 
 ## 已完成状态
 

@@ -32,6 +32,7 @@ from app.automation.schemas import (
     MessageTemplateWrite,
     NotificationRead,
     PersonalizedOutreach,
+    SearchReadCounts,
     SearchTaskRead,
     SearchTaskWrite,
 )
@@ -1876,6 +1877,7 @@ async def complete_action(
     status: str,
     result_code: str,
     safe_error: str | None,
+    search_read: SearchReadCounts | None = None,
 ) -> ActionRead:
     # Match claim/stop ordering: settings -> action -> run.
     await lock_automation_settings(session)
@@ -1888,6 +1890,8 @@ async def complete_action(
         return action_read(action, include_payload=False)
     if action.status != "executing" or action.lease_owner != device_id:
         raise AppError(409, "action_lease_invalid", "动作租约无效，不得提交结果。")
+    if search_read is not None and action.kind != "open_search":
+        raise AppError(422, "unexpected_search_read", "仅搜索动作可附带岗位读取计数。")
     action.status = status
     action.result_code = result_code
     action.safe_error = safe_error
@@ -1896,6 +1900,8 @@ async def complete_action(
     action.lease_expires_at = None
     if action.run_id and action.kind == "open_search":
         run = await session.get(AutomationRun, action.run_id)
+        if run is not None and search_read is not None:
+            run.counts = {**run.counts, "search_read": search_read.model_dump()}
         if run is not None and status != "succeeded":
             run.status = status
             run.finished_at = now_utc()
@@ -2509,6 +2515,8 @@ async def discover_job(
             )
         )
         if existing_version is not None:
+            if goal_allowed and run is not None:
+                record_goal_position(run, mapping.position_id)
             await increment_run_count(session, run_id, "discovered")
             await session.commit()
             return {
@@ -2545,6 +2553,8 @@ async def discover_job(
         session.add(mapping)
         await session.flush()
     if goal_allowed:
+        assert run is not None
+        record_goal_position(run, position.id)
         await increment_run_count(session, run_id, "discovered")
         await session.commit()
         return {"status": "created", "position_id": str(position.id)}
@@ -2607,6 +2617,14 @@ async def discover_job(
         "evaluation_job_id": str(job.id),
         "version_id": str(version.id),
     }
+
+
+def record_goal_position(run: AutomationRun, position_id: UUID) -> None:
+    # Count only positions accepted by the backend in this run, including duplicates.
+    by_position = dict(run.counts.get("accepted_by_position", {}))
+    key = str(position_id)
+    by_position[key] = int(by_position.get(key, 0)) + 1
+    run.counts = {**run.counts, "accepted_by_position": by_position}
 
 
 async def increment_run_count(session: AsyncSession, run_id: UUID | None, field: str) -> None:

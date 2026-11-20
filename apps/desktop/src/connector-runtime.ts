@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 
 import path from "node:path";
 
-import type { ActionCommand } from "./contracts";
+import type { ActionCommand, SearchReadCounts } from "./contracts";
 import type {
   ConversationContext,
   RecruitingConnector,
@@ -34,6 +34,7 @@ export interface ConnectorCommandPort extends MessageEventPort {
     actionId: string,
     status: "succeeded" | "failed" | "unknown",
     resultCode: string,
+    searchRead?: SearchReadCounts,
   ): Promise<void>;
 }
 
@@ -177,11 +178,17 @@ export class ConnectorCommandExecutor {
     );
   }
 
-  async execute(command: ActionCommand): Promise<CommandExecutionOutcome> {
+  async execute(
+    command: ActionCommand,
+    searchIsCurrent?: () => boolean,
+    onSearchAccessBlocked?: () => void,
+  ): Promise<CommandExecutionOutcome> {
     const payload = command.payload;
     if (!payload) return { shouldPause: false };
     if (command.kind === "open_search")
-      return this.executeSearch(command, payload);
+      return this.executeSearch(
+        command, payload, searchIsCurrent, onSearchAccessBlocked,
+      );
     if (conversationActionKinds.has(command.kind)) {
       const message = payload.outreach?.message;
       if (!message) {
@@ -222,34 +229,93 @@ export class ConnectorCommandExecutor {
   private async executeSearch(
     command: ActionCommand,
     payload: ActionPayload,
+    isCurrent?: () => boolean,
+    onAccessBlocked?: () => void,
   ): Promise<CommandExecutionOutcome> {
+    let searchRead: SearchReadCounts | undefined;
+    const assertCurrent = () => {
+      if (isCurrent && !isCurrent()) throw new Error("search_window_revoked");
+    };
+    const documents =
+      (command.trigger_source === "goal" ||
+        command.trigger_source === "immediate") &&
+      Array.isArray(payload.keywords) &&
+      payload.keywords.some(
+        (value) => typeof value === "string" && value.trim(),
+      );
     try {
-      await this.connector.openSearch({
-        keywords: Array.isArray(payload.keywords)
-          ? payload.keywords.filter(
-              (value): value is string => typeof value === "string",
-            )
-          : [],
-        city: typeof payload.city === "string" ? payload.city : null,
-        salary_min:
-          typeof payload.salary_min === "number" ? payload.salary_min : null,
-        salary_max:
-          typeof payload.salary_max === "number" ? payload.salary_max : null,
-        experience:
-          typeof payload.experience === "string" ? payload.experience : null,
-        education:
-          typeof payload.education === "string" ? payload.education : null,
-        excluded_companies: Array.isArray(payload.excluded_companies)
-          ? payload.excluded_companies.filter(
-              (value): value is string => typeof value === "string",
-            )
-          : [],
-      });
+      assertCurrent();
+      await this.connector.openSearch(
+        {
+          keywords: Array.isArray(payload.keywords)
+            ? payload.keywords.filter(
+                (value): value is string => typeof value === "string",
+              )
+            : [],
+          city: typeof payload.city === "string" ? payload.city : null,
+          salary_min:
+            typeof payload.salary_min === "number" ? payload.salary_min : null,
+          salary_max:
+            typeof payload.salary_max === "number" ? payload.salary_max : null,
+          experience:
+            typeof payload.experience === "string" ? payload.experience : null,
+          education:
+            typeof payload.education === "string" ? payload.education : null,
+          excluded_companies: Array.isArray(payload.excluded_companies)
+            ? payload.excluded_companies.filter(
+                (value): value is string => typeof value === "string",
+              )
+            : [],
+        },
+        assertCurrent,
+        documents,
+      );
+      assertCurrent();
       const limit = typeof payload.limit === "number" ? payload.limit : 50;
-      const jobs = await this.connector.scanVisibleResults(limit);
+      const jobs = await this.connector.scanVisibleResults(
+        limit,
+        (counts) => {
+          searchRead = counts;
+        },
+        assertCurrent,
+      );
+      let verified = 0,
+        incomplete = 0,
+        firstReason = "";
+      const skipped = (reason: string) => {
+        incomplete++;
+        firstReason ||= reason;
+      };
       for (const job of jobs) {
-        await this.connector.openJobDetail(job.source_url);
-        const detail = await this.connector.readJobDetail();
+        assertCurrent();
+        let detail;
+        if (documents) {
+          const result = await this.connector.readPublishedJobDocument(
+            job,
+            assertCurrent,
+          );
+          assertCurrent();
+          if (result.kind === "incomplete") {
+            skipped(result.reason);
+            continue;
+          }
+          detail = result.detail;
+        } else {
+          await this.connector.openJobDetail(job.source_url, assertCurrent);
+          assertCurrent();
+          detail = await this.connector.readJobDetail(assertCurrent, job);
+        }
+        assertCurrent();
+        const requested = new URL(job.source_url);
+        const received = new URL(detail.source_url);
+        if (
+          !job.external_id ||
+          detail.external_id !== job.external_id ||
+          received.origin !== requested.origin ||
+          received.pathname !== requested.pathname ||
+          !/^\/job_detail\/[A-Za-z0-9_~-]+\.html$/u.test(requested.pathname)
+        )
+          throw new Error("search_detail_identity_mismatch");
         try {
           await this.backend.event(this.eventId(), "job_discovered", {
             ...detail,
@@ -257,22 +323,46 @@ export class ConnectorCommandExecutor {
             search_task_id: payload.search_task_id,
           });
         } catch (error) {
-          if (skippableDiscoveryValidation(error)) continue;
+          if (skippableDiscoveryValidation(error)) {
+            if (documents) skipped("invalid");
+            continue;
+          }
           throw error;
         }
+        verified++;
+      }
+      assertCurrent();
+      if (incomplete) {
+        await this.backend.result(
+          command.id,
+          "failed",
+          `${verified ? "public_docs_partial" : "public_docs_unavailable"}:${verified}:${incomplete}:${firstReason}`,
+          searchRead,
+        );
+        return { shouldPause: true };
       }
       await this.backend.result(
         command.id,
         "succeeded",
         "bounded_search_completed",
+        searchRead,
       );
       return { shouldPause: false };
     } catch (error) {
-      await this.backend.result(
-        command.id,
-        "failed",
-        boundedConnectorFailureCode(error),
-      );
+      const code = boundedConnectorFailureCode(error);
+      // These renderer/connector codes represent an observed access gate, not
+      // missing data. Revoke locally even if reporting the result later fails.
+      try {
+        if (
+          code === "connector_fail_closed:captcha_visible" ||
+          code === "connector_fail_closed:risk_control_visible" ||
+          code === "connector_fail_closed:page_blocked" ||
+          code === "connector_fail_closed:public_document_access_blocked"
+        )
+          onAccessBlocked?.();
+      } finally {
+        await this.backend.result(command.id, "failed", code, searchRead);
+      }
       return { shouldPause: true };
     }
   }

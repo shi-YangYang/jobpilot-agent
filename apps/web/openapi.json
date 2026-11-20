@@ -336,6 +336,16 @@
             ],
             "title": "Safe Error"
           },
+          "search_read": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchReadCounts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "status": {
             "enum": ["succeeded", "failed", "unknown"],
             "title": "Status",
@@ -3833,6 +3843,53 @@
         },
         "required": ["provider", "model", "configured", "using_fake"],
         "title": "ProviderConfigRead",
+        "type": "object"
+      },
+      "SearchReadCounts": {
+        "additionalProperties": false,
+        "properties": {
+          "anonymous_skipped_count": {
+            "default": 0,
+            "maximum": 50.0,
+            "minimum": 0.0,
+            "title": "Anonymous Skipped Count",
+            "type": "integer"
+          },
+          "indexed_job_count": {
+            "anyOf": [
+              {
+                "maximum": 50.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indexed Job Count"
+          },
+          "protocol_job_count": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocol Job Count"
+          },
+          "visible_job_count": {
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "title": "Visible Job Count",
+            "type": "integer"
+          }
+        },
+        "required": ["visible_job_count", "protocol_job_count", "indexed_job_count"],
+        "title": "SearchReadCounts",
         "type": "object"
       },
       "SearchTaskRead": {

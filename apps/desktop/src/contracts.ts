@@ -9,6 +9,7 @@ export type ConnectorState =
 
 export interface ActionCommand {
   id: string;
+  trigger_source?: string;
   position_id?: string | null;
   kind: string;
   status: string;
@@ -56,6 +57,13 @@ export interface SearchTaskContract {
   experience: string | null;
   education: string | null;
   excluded_companies: string[];
+}
+
+export interface SearchReadCounts {
+  anonymous_skipped_count?: number;
+  visible_job_count: number;
+  protocol_job_count: number | null;
+  indexed_job_count: number | null;
 }
 
 export interface DiscoveredJob {

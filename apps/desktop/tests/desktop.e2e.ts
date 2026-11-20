@@ -861,16 +861,12 @@ test("packaged desktop proves the complete isolated Spec 003 experience", async 
           }, fixture.origin);
           await expect
             .poll(() =>
-              electronApp.evaluate(({ BrowserWindow }, fixtureOrigin) => {
-                const target = BrowserWindow.getAllWindows().find((window) =>
-                  window.webContents.getURL().startsWith(fixtureOrigin),
-                );
-                return target
-                  ? { id: target.webContents.id, visible: target.isVisible() }
-                  : null;
-              }, fixture.origin),
+              electronApp.evaluate(
+                ({ webContents }, id) => Boolean(webContents.fromId(id)),
+                bossId,
+              ),
             )
-            .toEqual({ id: bossId, visible: false });
+            .toBe(false);
           await main.evaluate(async () => {
             await (
               window as unknown as {
@@ -878,15 +874,23 @@ test("packaged desktop proves the complete isolated Spec 003 experience", async 
               }
             ).jobpilotDesktop.openBoss();
           });
+          const reopenedId = await electronApp.evaluate(
+            ({ BrowserWindow }, fixtureOrigin) =>
+              BrowserWindow.getAllWindows().find((window) =>
+                window.webContents.getURL().startsWith(fixtureOrigin),
+              )?.webContents.id,
+            fixture.origin,
+          );
+          expect(reopenedId).toEqual(expect.any(Number));
+          expect(reopenedId).not.toBe(bossId);
+          const reopened = electronApp
+            .windows()
+            .find((page) => page.url().startsWith(fixture.origin));
           expect(
-            await electronApp.evaluate(
-              ({ BrowserWindow }, fixtureOrigin) =>
-                BrowserWindow.getAllWindows().find((window) =>
-                  window.webContents.getURL().startsWith(fixtureOrigin),
-                )?.webContents.id,
-              fixture.origin,
+            await reopened?.evaluate(() =>
+              localStorage.getItem("jobpilot-synthetic-session"),
             ),
-          ).toBe(bossId);
+          ).toBe("preserved");
 
           await main.evaluate(async () => {
             await (

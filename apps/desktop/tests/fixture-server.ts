@@ -19,6 +19,7 @@ export interface FixtureFlowSnapshot {
 
 interface BossFixtureOptions {
   productionSearchWithoutCapture?: boolean;
+  headlessReadOnly?: boolean;
 }
 
 function html(value: string): string {
@@ -77,6 +78,11 @@ export class BossFixtureServer {
     conversationLoads: 0,
   };
   private unknownNext = false;
+  private headlessRevision = 1;
+  private headlessGate: "ready" | "captcha" | "login" = "ready";
+  private keywordRequests = 0;
+  private issuedRotation = "";
+  private readonly browserUserAgents = new Set<string>();
   origin = "";
 
   constructor(private readonly options: BossFixtureOptions = {}) {
@@ -107,6 +113,12 @@ export class BossFixtureServer {
     });
   }
 
+  setHeadlessRevision(revision: number): void { this.headlessRevision = revision; }
+  setHeadlessGate(gate: "ready" | "captcha" | "login"): void { this.headlessGate = gate; }
+  headlessSnapshot(): { keywordRequests: number; browserUserAgents: string[] } {
+    return { keywordRequests: this.keywordRequests, browserUserAgents: [...this.browserUserAgents] };
+  }
+
   setPosition(job: FixtureJob, positionId: string): void {
     this.positions[job] = positionId;
   }
@@ -132,6 +144,28 @@ export class BossFixtureServer {
         request.url ?? "/",
         this.origin || "http://127.0.0.1",
       );
+      if (this.options.headlessReadOnly) {
+        this.browserUserAgents.add(request.headers["user-agent"] || "");
+        if (url.pathname === "/web/geek/jobs" || url.pathname.startsWith("/job_detail/")) {
+          const cookie = request.headers.cookie || "";
+          const authenticated = cookie.includes("synthetic_login=yes") && (!this.issuedRotation || cookie.includes(`synthetic_rotation=${this.issuedRotation}`));
+          const gate = authenticated ? this.headlessGate : "login";
+          if (gate !== "ready") {
+            respond(response, 200, "text/html; charset=utf-8", `<main data-jobpilot="${gate === "login" ? "login" : "captcha"}">合成访问检查</main>`);
+            return;
+          }
+        }
+        if (url.pathname === "/wapi/zpgeek/search/joblist.json" && request.method === "POST") {
+          this.keywordRequests++;
+          this.issuedRotation = `R${this.headlessRevision}`;
+          response.setHeader("Set-Cookie", `synthetic_rotation=${this.issuedRotation}; Path=/; HttpOnly; SameSite=Lax`);
+          respond(response, 200, "application/json", JSON.stringify({ code: 0, zpData: { jobList: [
+            { encryptJobId: "synthetic-e2e-primary", jobName: `Python 后端工程师 R${this.headlessRevision}`, brandName: "合成链路科技" },
+            { encryptJobId: "synthetic-e2e-followup", jobName: `Python 平台工程师 R${this.headlessRevision}`, brandName: "合成跟进科技" },
+          ] } }));
+          return;
+        }
+      }
       if (
         request.method === "POST" &&
         url.pathname === "/fixture/contact-opened"
@@ -201,26 +235,6 @@ export class BossFixtureServer {
           200,
           "text/html; charset=utf-8",
           "<!doctype html><p>changed</p>",
-        );
-        return;
-      }
-      if (
-        request.method === "GET" &&
-        url.pathname === "/wapi/zpCommon/data/city.json" &&
-        url.search === ""
-      ) {
-        respond(
-          response,
-          200,
-          "application/json",
-          JSON.stringify({
-            code: 0,
-            zpData: {
-              hotCityList: [{ code: "990000001", name: "上海" }],
-              locationCity: null,
-              cityList: [],
-            },
-          }),
         );
         return;
       }
@@ -301,9 +315,11 @@ export class BossFixtureServer {
           response,
           200,
           "text/html; charset=utf-8",
-          this.options.productionSearchWithoutCapture
-            ? this.productionSearchPage()
-            : this.searchPage(),
+          this.options.headlessReadOnly
+            ? this.headlessSearchPage()
+            : this.options.productionSearchWithoutCapture
+              ? this.productionSearchPage()
+              : this.searchPage(),
         );
         return;
       }
@@ -323,9 +339,11 @@ export class BossFixtureServer {
           response,
           200,
           "text/html; charset=utf-8",
-          url.searchParams.get("readonlyApi") === "1"
-            ? this.readOnlyApiDetailPage()
-            : this.detailPage(
+          this.options.headlessReadOnly
+            ? this.headlessDetailPage(job)
+            : url.searchParams.get("readonlyApi") === "1"
+              ? this.readOnlyApiDetailPage()
+              : this.detailPage(
                 job,
                 url.searchParams.get("readonlyOverlay") === "1",
               ),
@@ -367,6 +385,23 @@ export class BossFixtureServer {
     }
   }
 
+  private headlessSearchPage(): string {
+    return this.searchPage()
+      .replaceAll(' data-jobpilot="job-card"', "")
+      .replaceAll("后端工程师", `Python 后端工程师 R${this.headlessRevision}`)
+      .replaceAll("平台工程师", `Python 平台工程师 R${this.headlessRevision}`)
+      .replace("void fetch('/wapi/zpgeek/pc/recommend/job/list.json?_=1787492321000');", "if(new URL(location.href).searchParams.has('query')) void fetch('/wapi/zpgeek/search/joblist.json',{method:'POST',body:JSON.stringify({query:new URL(location.href).searchParams.get('query')})});");
+  }
+
+  private headlessDetailPage(job: FixtureJob): string {
+    const detail = this.detailPage(job)
+      .replaceAll("后端工程师", `Python 后端工程师 R${this.headlessRevision}`)
+      .replaceAll("平台工程师", `Python 平台工程师 R${this.headlessRevision}`)
+      .match(/<main[\s\S]*?<\/main>/u)?.[0];
+    // A static HTML fetch cannot obtain this JD: it only appears after JS renders.
+    return `<!doctype html><html><body><p>正在加载</p><script>setTimeout(() => {document.body.innerHTML = ${JSON.stringify(detail)};}, 100);</script></body></html>`;
+  }
+
   private searchPage(): string {
     const card = (
       job: FixtureJob,
@@ -385,7 +420,7 @@ export class BossFixtureServer {
           <span data-fixture-job="${job}"></span>
         </a>
       </article>`;
-    return `<!doctype html><html><body><main class="job-list-container" data-jobpilot="search-results">
+    return `<!doctype html><html><body><nav><a href="/web/geek/jobs?city=990000001">上海</a></nav><main class="job-list-container" data-jobpilot="search-results">
       ${card("primary", "后端工程师", "合成链路科技", "synthetic-e2e-primary")}
       ${card("followup", "平台工程师", "合成跟进科技", "synthetic-e2e-followup")}
     </main>

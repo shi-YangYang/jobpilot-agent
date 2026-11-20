@@ -1,14 +1,18 @@
 import path from "node:path";
+import { randomUUID } from "node:crypto";
 
 import type {
   Capability,
   DiscoveredJob,
   JobDetail,
+  SearchReadCounts,
   SearchTaskContract,
   VisibleMessage,
 } from "../../contracts";
 import type {
   ConversationContext,
+  PublishedJobDocument,
+  PublishedDocumentReason,
   RecruitingConnector,
   SendTextResult,
 } from "../connector";
@@ -19,7 +23,8 @@ import {
   type BossProductionSearchRead,
 } from "./production-read";
 import { loadUrlUntilReady } from "./navigation";
-import type { BossReadOnlyJobCandidate } from "./read-only-job-index";
+import { createPublishedDocumentReadScript } from "./published-job-document";
+import type { BossSearchCandidate } from "./read-only-job-index";
 import {
   BOSS_ORIGIN,
   CONNECTOR_VERSION,
@@ -62,6 +67,14 @@ export interface SessionPort {
   clearStorageData(): Promise<void>;
   clearCache(): Promise<void>;
   clearAuthCache(): Promise<void>;
+}
+
+export async function clearBossSessionData(
+  partition: SessionPort,
+): Promise<void> {
+  await partition.clearStorageData();
+  await partition.clearCache();
+  await partition.clearAuthCache();
 }
 
 interface OutboundBaseline {
@@ -149,31 +162,39 @@ function cityCodeResolutionScript(
   runtimeOrigin: string,
   configuredCity: string,
 ): string {
-  return `(async () => {
-  if (new URL(location.href).origin !== ${JSON.stringify(runtimeOrigin)}) return { code: null, count: 0 };
-  const response = await fetch('/wapi/zpCommon/data/city.json', { credentials: 'include' });
-  if (!response.ok) return { code: null, count: 0 };
-  const payload = await response.json();
-  const normalize = (value) => String(value ?? '').trim().replace(/市$/u, '');
-  const expected = normalize(${JSON.stringify(configuredCity)});
+  return `(() => {
+  const current = new URL(location.href);
+  if (current.origin !== ${JSON.stringify(runtimeOrigin)}) return { code: null, count: 0 };
+  const visible = ${runtimeVisibleFunction};
+  const label = (element) => [...element.childNodes].map(node =>
+    node.nodeType === 3 ? node.textContent : (node.nodeType === 1 && visible(node) ? label(node) : '')
+  ).join('').trim().replace(/市$/u, '');
+  const expected = ${JSON.stringify(configuredCity)}.trim().replace(/市$/u, '');
   const codes = new Set();
-  const visit = (value, depth = 0) => {
-    if (!value || depth > 8) return;
-    if (Array.isArray(value)) {
-      for (const item of value) visit(item, depth + 1);
+  const add = (url) => {
+    if (url.origin !== current.origin || url.username || url.password) return;
+    const cityPage = url.pathname.match(/^\\/c(\\d{6,12})\\/?$/u);
+    if (cityPage) {
+      codes.add(cityPage[1]);
       return;
     }
-    if (typeof value !== 'object') return;
-    if (normalize(value.name) === expected && /^\\d{6,12}$/u.test(String(value.code ?? ''))) {
-      codes.add(String(value.code));
-    }
-    for (const child of Object.values(value)) visit(child, depth + 1);
+    if (!/^\\/web\\/geek\\/jobs?\\/?$/u.test(url.pathname)) return;
+    const values = url.searchParams.getAll('city');
+    if (values.length === 1 && /^\\d{6,12}$/u.test(values[0])) codes.add(values[0]);
   };
-  const data = payload?.zpData;
-  visit(data?.hotCityList);
-  visit(data?.locationCity);
-  for (const region of Array.isArray(data?.cityList) ? data.cityList : []) {
-    visit(region?.subLevelModelList);
+  for (const link of document.querySelectorAll('a[href]')) {
+    if (!visible(link) || label(link) !== expected) continue;
+    try { add(new URL(link.href, current.href)); } catch { /* not a usable city link */ }
+  }
+  for (const selected of document.querySelectorAll('[aria-label="当前城市"], [aria-label="城市"] [aria-selected="true"], [aria-label="工作城市"] [aria-selected="true"]')) {
+    if (visible(selected) && label(selected) === expected) add(current);
+  }
+  const filters = [...document.querySelectorAll('.page-jobs .filter-condition-inner .city-label')].filter(visible);
+  if (filters.length === 1) {
+    const selected = filters[0];
+    const open = selected.getAttribute('aria-expanded') === 'true' ||
+      [...selected.querySelectorAll('[role="listbox"],[role="menu"],[role="option"]')].some(visible);
+    if (!open && label(selected) === expected) add(current);
   }
   const matches = [...codes];
   return { code: matches.length === 1 ? matches[0] : null, count: matches.length };
@@ -183,7 +204,12 @@ function cityCodeResolutionScript(
 export class BossConnector implements RecruitingConnector {
   private stopped = true;
   private writesEnabled = false;
-  private capturedJobCandidates: () => BossReadOnlyJobCandidate[] = () => [];
+  private requestedKeyword: string | null = null;
+  private documentBatch: { page: string; cards: Map<string,DiscoveredJob>; attempted: Set<string> } | null = null;
+  private cancelDocument: (() => void) | null = null;
+
+  private capturedJobCandidates: () => BossSearchCandidate[] | null = () =>
+    null;
 
   constructor(
     private readonly webContents: WebContentsPort,
@@ -204,13 +230,14 @@ export class BossConnector implements RecruitingConnector {
   }
 
   setCapturedJobCandidatesProvider(
-    provider: () => BossReadOnlyJobCandidate[],
+    provider: () => BossSearchCandidate[] | null,
   ): void {
     this.capturedJobCandidates = provider;
   }
 
-  async detectCapability(): Promise<Capability> {
+  async detectCapability(assertCurrent?: () => void): Promise<Capability> {
     const capability = await this.probeCapability();
+    assertCurrent?.();
     if (
       ["captcha", "risk_control", "login_required", "unknown"].includes(
         capability.kind,
@@ -240,10 +267,13 @@ export class BossConnector implements RecruitingConnector {
     expected: ReadonlySet<Capability["kind"]>,
     attempts: number,
     intervalMs: number,
+    assertCurrent?: () => void,
   ): Promise<Capability> {
     let last: Capability | null = null;
     for (let attempt = 0; attempt < attempts; attempt += 1) {
+      assertCurrent?.();
       const capability = await this.probeCapability();
+      assertCurrent?.();
       last = capability;
       if (expected.has(capability.kind)) return capability;
       if (
@@ -262,18 +292,27 @@ export class BossConnector implements RecruitingConnector {
     );
   }
 
-  async openSearch(task: SearchTaskContract): Promise<void> {
+  async openSearch(
+    task: SearchTaskContract,
+    assertCurrent?: () => void,
+    readPublishedDocuments = false,
+  ): Promise<void> {
     this.assertRunning();
+    assertCurrent?.();
+    this.clearDocumentBatch();
+    this.requestedKeyword = readPublishedDocuments ? task.keywords.join(" ").trim() || null : null;
     const url = new URL("/web/geek/jobs", this.runtimeOrigin);
     if (task.keywords.length)
       url.searchParams.set("query", task.keywords.join(" "));
     const cityCode = await this.resolveCityCode(task.city);
+    assertCurrent?.();
     if (cityCode) url.searchParams.set("city", cityCode);
     await this.webContents.loadURL(url.href);
     const capability = await this.waitForCapability(
       new Set(["search", "login_required"]),
       60,
       250,
+      assertCurrent,
     );
     if (capability.kind !== "search" && capability.kind !== "login_required") {
       throw new Error(`connector_fail_closed:${capability.reason}`);
@@ -309,29 +348,186 @@ export class BossConnector implements RecruitingConnector {
     return resolution.code;
   }
 
-  async scanVisibleResults(limit: number): Promise<DiscoveredJob[]> {
+  async scanVisibleResults(
+    limit: number,
+    onRead?: (counts: SearchReadCounts) => void,
+    assertCurrent?: () => void,
+  ): Promise<DiscoveredJob[]> {
     this.assertRunning();
-    const capability = await this.detectCapability();
+    assertCurrent?.();
+    const capability = await this.detectCapability(assertCurrent);
     if (capability.kind !== "search")
       throw new Error(`connector_fail_closed:${capability.reason}`);
+    this.clearDocumentBatch();
+    const page = this.webContents.getURL();
+    const keyword = new URL(page).searchParams.get("query")?.trim();
+    let captured = this.capturedJobCandidates();
+    // A rendered list shell may be ready before the page's own search response.
+    // Only wait on our local observer; never replay the search.
+    if (this.requestedKeyword) {
+      if (keyword !== this.requestedKeyword)
+        throw new Error("public_search_scope_lost");
+      for (let n = 0; captured === null && n < 30; n++) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        this.assertRunning();
+        assertCurrent?.();
+        if (page !== this.webContents.getURL())
+          throw new Error("public_search_scope_lost");
+        captured = this.capturedJobCandidates();
+      }
+      if (captured === null) throw new Error("public_search_response_missing");
+    }
     const result = await this.executeReadScript<BossProductionSearchRead>(
-      createBossProductionSearchReadScript(
-        this.runtimeOrigin,
-        this.capturedJobCandidates(),
-        limit,
-      ),
+      createBossProductionSearchReadScript(this.runtimeOrigin, captured, limit),
+      3,
+      assertCurrent,
     );
-    if (result.indexed_job_count !== result.jobs.length)
+    const { jobs, visible_job_count, protocol_job_count, indexed_job_count } =
+      result;
+    onRead?.({
+      visible_job_count,
+      protocol_job_count,
+      indexed_job_count,
+      ...(result.anonymous_skipped_count
+        ? { anonymous_skipped_count: result.anonymous_skipped_count }
+        : {}),
+    });
+    if (result.failure) throw new Error(result.failure);
+    if (protocol_job_count !== null && indexed_job_count !== jobs.length)
       throw new Error("search_index_incomplete");
-    return result.jobs.map((job) => ({
+    const rows = jobs.map((job) => ({
       ...job,
       source_url: this.canonicalUrl(job.source_url),
     }));
+    this.assertRunning();
+    assertCurrent?.();
+    if (page !== this.webContents.getURL())
+      throw new Error("public_search_scope_lost");
+    if (
+      keyword &&
+      captured &&
+      rows.every((row) => this.matchesCaptured(row, captured))
+    ) {
+      const cards = new Map(jobs.map((row) => [row.external_id, { ...row }]));
+      if (cards.size !== rows.length) throw new Error("public_card_not_unique");
+      this.documentBatch = { page, cards, attempted: new Set() };
+    }
+    return rows;
   }
 
-  async readJobDetail(): Promise<JobDetail> {
+  private matchesCaptured(
+    row: DiscoveredJob,
+    captured: BossSearchCandidate[] | null,
+  ): boolean {
+    const norm = (s: string | null) => s?.trim().replace(/\s+/gu, " ");
+    const matches = captured?.filter((c) => c.job_id === row.external_id);
+    return (
+      !!row.title &&
+      !!row.company &&
+      matches?.length === 1 &&
+      norm(row.title) === norm(matches[0]!.title) &&
+      norm(row.company) === norm(matches[0]!.company)
+    );
+  }
+
+  private clearDocumentBatch(): void {
+    this.cancelDocument?.();
+    this.documentBatch = null;
+  }
+
+  async readPublishedJobDocument(
+    job: DiscoveredJob,
+    assertCurrent?: () => void,
+  ): Promise<PublishedJobDocument> {
+    const batch = this.documentBatch,
+      card = batch?.cards.get(job.external_id);
+    if (
+      !batch ||
+      !card ||
+      this.canonicalUrl(card.source_url) !== job.source_url ||
+      card.title !== job.title ||
+      card.company !== job.company
+    )
+      throw new Error("public_search_record_unverified");
+    const assertScope = () => {
+      this.assertRunning();
+      assertCurrent?.();
+      if (
+        this.documentBatch !== batch ||
+        this.webContents.getURL() !== batch.page ||
+        !this.matchesCaptured(card, this.capturedJobCandidates())
+      )
+        throw new Error("public_search_scope_lost");
+    };
+    assertScope();
+    if (this.cancelDocument || batch.attempted.has(card.external_id))
+      throw new Error("public_document_already_attempted");
+    batch.attempted.add(card.external_id);
+    const event = "jobpilot-stop-document-" + randomUUID();
+    let cancellationSent = false;
+    const cancel = () => {
+      if (cancellationSent) return;
+      cancellationSent = true;
+      try {
+        if (this.webContents.getURL() === batch.page) {
+          void this.webContents
+            .executeJavaScript(
+              `document.dispatchEvent(new Event(${JSON.stringify(event)}))`,
+            )
+            .catch(() => {});
+        }
+      } catch {
+        /* A destroyed renderer no longer has an in-flight document read. */
+      }
+    };
+    this.cancelDocument = cancel;
+    try {
+      const result = await this.executeReadScript<
+        | { kind: "complete"; text: string }
+        | { kind: "incomplete"; reason: PublishedDocumentReason }
+      >(
+        createPublishedDocumentReadScript(batch.page, card, event),
+        1,
+        assertScope,
+      );
+      assertScope();
+      if (
+        result?.kind === "incomplete" &&
+        [
+          "identity",
+          "missing",
+          "ambiguous",
+          "empty",
+          "short",
+          "truncated",
+          "placeholder",
+          "oversize",
+        ].includes(result.reason)
+      )
+        return { kind: "incomplete", reason: result.reason };
+      if (
+        result?.kind !== "complete" ||
+        typeof result.text !== "string" ||
+        !result.text.trim() ||
+        result.text.length > 20000
+      )
+        throw new Error("public_document_response_invalid");
+      return {
+        kind: "complete",
+        detail: { ...card, source_url: job.source_url, jd_text: result.text },
+      };
+    } finally {
+      if (this.cancelDocument === cancel) this.cancelDocument = null;
+    }
+  }
+
+  async readJobDetail(
+    assertCurrent?: () => void,
+    card?: Pick<DiscoveredJob, "external_id" | "source_url" | "title" | "company">,
+  ): Promise<JobDetail> {
     this.assertRunning();
-    const capability = await this.detectCapability();
+    assertCurrent?.();
+    const capability = await this.detectCapability(assertCurrent);
     if (capability.kind !== "detail")
       throw new Error(`connector_fail_closed:${capability.reason}`);
     const current = new URL(this.webContents.getURL());
@@ -339,30 +535,50 @@ export class BossConnector implements RecruitingConnector {
       current.pathname.match(
         /^\/job_detail\/([0-9A-Za-z_~-]{6,})\.html$/u,
       )?.[1] ?? null;
+    const cardUrl = card ? this.runtimeUrl(card.source_url, "job_origin_not_allowed") : null;
+    if (card && (!jobId || jobId !== card.external_id || cardUrl?.origin !== current.origin || cardUrl.pathname !== current.pathname)) {
+      throw new Error("search_detail_identity_mismatch");
+    }
+    const visibleCard = card && cardUrl && card.title && card.company ? {
+      id: card.external_id, path: cardUrl.pathname, title: card.title, company: card.company,
+    } : null;
     const matches = jobId
-      ? this.capturedJobCandidates().filter(
+      ? (this.capturedJobCandidates() ?? []).filter(
           (candidate) => candidate.job_id === jobId,
         )
       : [];
     if (matches.length > 1) throw new Error("detail_access_ambiguous");
-    const access = matches[0]
+    const access = matches[0]?.security_id
       ? {
           job_id: matches[0].job_id,
           security_id: matches[0].security_id,
+          title: matches[0].title,
+          company: matches[0].company,
         }
       : null;
     const detail = await this.executeReadScript<JobDetail>(
-      createBossProductionDetailReadScript(this.runtimeOrigin, access),
+      createBossProductionDetailReadScript(this.runtimeOrigin, access, visibleCard),
+      access ? 1 : 3,
+      assertCurrent,
     );
     detail.source_url = this.canonicalUrl(detail.source_url);
     return detail;
   }
 
-  async openJobDetail(target: string): Promise<void> {
+  async openJobDetail(
+    target: string,
+    assertCurrent?: () => void,
+  ): Promise<void> {
     this.assertRunning();
+    assertCurrent?.();
     const url = this.runtimeUrl(target, "job_origin_not_allowed");
-    await this.webContents.loadURL(url.href);
-    const capability = await this.detectCapability();
+    if (this.webContents.getURL() !== url.href)
+      await this.webContents.loadURL(url.href);
+    assertCurrent?.();
+    const displayed = new URL(this.webContents.getURL());
+    if (displayed.origin !== url.origin || displayed.pathname !== url.pathname)
+      throw new Error("search_detail_identity_mismatch");
+    const capability = await this.detectCapability(assertCurrent);
     if (capability.kind !== "detail") {
       throw new Error(`connector_fail_closed:${capability.reason}`);
     }
@@ -1610,6 +1826,7 @@ export class BossConnector implements RecruitingConnector {
     if (capability.kind !== "conversation") {
       return { status: "failed", resultCode: `capability_${capability.kind}` };
     }
+    let debuggerPort: WebContentsPort["debugger"] | undefined;
     let attachedHere = false;
     let fileSelected = false;
     let uploadStarted = false;
@@ -1619,11 +1836,12 @@ export class BossConnector implements RecruitingConnector {
     const expectedThread = JSON.stringify(expected.external_thread_id);
     const expectedFileName = JSON.stringify(path.basename(filePath).trim());
     try {
-      if (!this.webContents.debugger.isAttached()) {
-        this.webContents.debugger.attach("1.3");
+      debuggerPort = this.webContents.debugger;
+      if (!debuggerPort.isAttached()) {
+        debuggerPort.attach("1.3");
         attachedHere = true;
       }
-      const evaluation = (await this.webContents.debugger.sendCommand(
+      const evaluation = (await debuggerPort.sendCommand(
         "Runtime.evaluate",
         {
           expression: `(() => {
@@ -1645,14 +1863,14 @@ export class BossConnector implements RecruitingConnector {
       if (evaluation.exceptionDetails || !inputObjectId) {
         return { status: "failed", resultCode: "upload_input_not_unique" };
       }
-      const result = (await this.webContents.debugger.sendCommand(
+      const result = (await debuggerPort.sendCommand(
         "DOM.requestNode",
         { objectId: inputObjectId },
       )) as { nodeId?: number };
       if (!result.nodeId) {
         return { status: "failed", resultCode: "upload_input_not_unique" };
       }
-      await this.webContents.debugger.sendCommand("DOM.setFileInputFiles", {
+      await debuggerPort.sendCommand("DOM.setFileInputFiles", {
         nodeId: result.nodeId,
         files: [filePath],
       });
@@ -1729,17 +1947,21 @@ export class BossConnector implements RecruitingConnector {
         ? { status: "unknown", resultCode: "upload_result_unknown" }
         : { status: "failed", resultCode: "upload_failed_before_send" };
     } finally {
-      if (inputObjectId && this.webContents.debugger.isAttached()) {
-        try {
-          await this.webContents.debugger.sendCommand("Runtime.releaseObject", {
+      // Closing the window destroys WebContents; cleanup must not replace the action outcome.
+      try {
+        if (inputObjectId && debuggerPort?.isAttached()) {
+          await debuggerPort.sendCommand("Runtime.releaseObject", {
             objectId: inputObjectId,
           });
-        } catch {
-          // The page may have navigated; detaching below still releases it.
         }
+      } catch {
+        // The remote object may be gone with its page.
       }
-      if (attachedHere && this.webContents.debugger.isAttached())
-        this.webContents.debugger.detach();
+      try {
+        if (attachedHere && debuggerPort?.isAttached()) debuggerPort.detach();
+      } catch {
+        // The debugger may have detached along with its page.
+      }
     }
   }
 
@@ -1765,12 +1987,12 @@ export class BossConnector implements RecruitingConnector {
 
   async clearSession(): Promise<void> {
     this.stop();
-    await this.browserSession.clearStorageData();
-    await this.browserSession.clearCache();
-    await this.browserSession.clearAuthCache();
+    await clearBossSessionData(this.browserSession);
   }
 
   stop(): void {
+    this.clearDocumentBatch();
+    this.requestedKeyword = null;
     this.stopped = true;
     this.writesEnabled = false;
   }
@@ -1784,7 +2006,11 @@ export class BossConnector implements RecruitingConnector {
     if (!this.writesEnabled) throw new Error("connector_readonly");
   }
 
-  private async executeReadScript<T>(script: string): Promise<T> {
+  private async executeReadScript<T>(
+    script: string,
+    maxAttempts = 3,
+    assertCurrent?: () => void,
+  ): Promise<T> {
     const wrappedScript = `(async () => {
           try {
             return { ok: true, value: await (${script}) };
@@ -1794,7 +2020,8 @@ export class BossConnector implements RecruitingConnector {
             return { ok: false, error: safe };
           }
         })()`;
-    for (let attempt = 0; attempt < 3; attempt += 1) {
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      assertCurrent?.();
       try {
         const envelope =
           await this.webContents.executeJavaScript<ReadScriptEnvelope<T>>(
@@ -1809,7 +2036,8 @@ export class BossConnector implements RecruitingConnector {
           raw.includes("Render frame was disposed") ||
           raw.includes("Object has been destroyed");
         if (!transportFailure) throw error;
-        if (attempt === 2) throw new Error("renderer_execution_unavailable");
+        if (attempt + 1 === maxAttempts)
+          throw new Error("renderer_execution_unavailable");
         await new Promise((resolve) => setTimeout(resolve, 100));
       }
     }

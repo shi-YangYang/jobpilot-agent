@@ -4,6 +4,7 @@ import type {
   ConnectorState,
   PairingResponse,
   SafeNotification,
+  SearchReadCounts,
 } from "./contracts";
 
 export interface CredentialStore {
@@ -167,10 +168,15 @@ export class BackendClient {
     actionId: string,
     status: "succeeded" | "failed" | "unknown",
     resultCode: string,
+    searchRead?: SearchReadCounts,
   ): Promise<void> {
     await this.authenticated(`/api/companion/commands/${actionId}/result`, {
       method: "POST",
-      body: JSON.stringify({ status, result_code: resultCode }),
+      body: JSON.stringify({
+        status,
+        result_code: resultCode,
+        search_read: searchRead,
+      }),
     });
   }
 

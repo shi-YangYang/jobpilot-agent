@@ -1,3 +1,11 @@
+import type { PageListMethodCounts } from "./read-only-network-capture";
+import { runtimeDetailMetadata, runtimeOwnedDescription } from "./detail-metadata";
+import {
+  type BossIdentityMatch,
+  runtimeDetailIdentity,
+  runtimeVisibleEmployer,
+  type VisibleEmployerCard,
+} from "./detail-identity";
 import { runtimeVisibleFunction, selectors } from "./selectors";
 
 export interface BossReadOnlyValueProbe {
@@ -22,6 +30,8 @@ export interface BossReadOnlyValueProbe {
     salary_canvas_confident_count: number;
     location_count: number;
     company_signal_count: number;
+    first_disclosed_company_source?: "field" | "company_name" | "boss_name" | "none";
+    first_disclosed_company_matches_link?: "matched" | "mismatch" | "missing";
     metadata_signal_count: number;
     api_resource_candidate_count: number;
     api_allowed_resource_count: number;
@@ -36,6 +46,9 @@ export interface BossReadOnlyValueProbe {
     api_identity_match_count: number;
     api_query_parameter_names: string[];
     api_unknown_query_parameter_names: string[];
+    api_network_page_method_counts: PageListMethodCounts | null;
+    api_network_listed_description_count: number | null;
+    api_page_detail_resource_count: number | null;
     api_network_allowed_request_count: number;
     api_network_accepted_response_count: number;
     api_network_body_read_count: number;
@@ -77,6 +90,12 @@ export interface BossReadOnlyValueProbe {
       unknown: number;
     };
     value_source: "fixture" | "dom" | "same_origin_api" | "none";
+    visible_employer_reason: string;
+    visible_employer_source: "visible_card_no_fetch" | "indexed_card" | "page_only";
+    api_id_match: BossIdentityMatch;
+    api_title_match: BossIdentityMatch;
+    api_company_match: BossIdentityMatch;
+    api_description_match: BossIdentityMatch;
     api_resource_candidate_count: number;
     api_allowed_resource_count: number;
     api_request_count: number;
@@ -104,6 +123,8 @@ export interface BossReadOnlyValueProbe {
 export function createBossReadOnlyValueProbeScript(
   runtimeOrigin: string,
   detailAccess: { job_id: string; security_id: string } | null = null,
+  visibleCard: VisibleEmployerCard | null = null,
+  disableUnindexedRequest = false,
 ): string {
   return `(async () => {
     const visible = ${runtimeVisibleFunction};
@@ -284,6 +305,17 @@ export function createBossReadOnlyValueProbeScript(
         api_identity_match_count: 0,
         api_query_parameter_names: [],
         api_unknown_query_parameter_names: [],
+        api_network_page_method_counts: null,
+        api_network_listed_description_count: null,
+        // Resource timing is document-wide (including same-document navigations).
+        // A loaded resource is not proof of method, identity, or a complete JD.
+        api_page_detail_resource_count: typeof performance.getEntriesByType === 'function'
+          ? performance.getEntriesByType('resource').filter(entry => {
+            try {
+              const url = new URL(entry.name);
+              return url.origin === current.origin && url.pathname === '/wapi/zpgeek/job/detail.json';
+            } catch { return false; }
+          }).length : null,
         api_network_allowed_request_count: 0,
         api_network_accepted_response_count: 0,
         api_network_body_read_count: 0,
@@ -300,10 +332,14 @@ export function createBossReadOnlyValueProbeScript(
       };
     }
     if (pageHint === 'detail') {
+      if (${JSON.stringify([...selectors.captcha, ...selectors.riskControl, ...selectors.login])}.some((selector) => visibleAll(document, selector).length > 0)) return empty('page_blocked');
       const roots = visibleAll(document, '[data-jobpilot="job-detail"],.job-detail-box,.job-detail');
       const fixtureDescriptions = visibleAll(document, '[data-jobpilot="job-description"]');
-      const realDescriptions = visibleAll(document, '.job-detail-section .job-sec-text');
-      const sections = visibleAll(document, '.job-detail-section');
+      ${runtimeOwnedDescription}
+    const detailOwner = roots.length === 1 ? roots[0] : null;
+    const exact = exactDescription(detailOwner);
+    const realDescriptions = visibleAll(document, '.job-detail-section .job-sec-text').filter(e => owned(e, detailOwner));
+      const sections = visibleAll(document, '.job-detail-section').filter(e => owned(e, detailOwner));
       const categoryForHeading = (heading) => {
         if (/职位描述|岗位描述|工作内容|工作职责|岗位职责/u.test(heading)) return 'description';
         if (/职位要求|任职要求|岗位要求/u.test(heading)) return 'requirements';
@@ -336,14 +372,15 @@ export function createBossReadOnlyValueProbeScript(
         .map((item) => item.description);
       const labelled = sections.flatMap((section) => {
         if (!/职位描述|职位要求/u.test(textOf(section))) return [];
-        return visibleAll(section, '.job-sec-text');
+        return realDescriptions.filter(e => e.closest('.job-detail-section') === section);
       });
       const keywordLinked = sections.flatMap((section) => {
         if (visibleAll(section, '.job-keyword-list').length !== 1) return [];
-        return visibleAll(section, '.job-sec-text');
+        return realDescriptions.filter(e => e.closest('.job-detail-section') === section);
       });
       const selected = fixtureDescriptions.length === 1
         ? fixtureDescriptions[0]
+        : exact.labelled ? exact.element
         : semanticItemDescriptions.length === 1
           ? semanticItemDescriptions[0]
           : precedingHeadingDescriptions.length === 1
@@ -355,18 +392,21 @@ export function createBossReadOnlyValueProbeScript(
           : realDescriptions.length === 1
             ? realDescriptions[0]
             : null;
-      const primaryMetadata = visibleAll(document, '.job-primary .text-desc').map(textOf).filter(Boolean);
+      ${runtimeDetailMetadata}
+    const { location: locationValue, experience, education } = readDetailMetadata();
       const title = firstText(document, ['[data-field="title"]', '.job-primary .name h1', '.job-primary h1', '.job-primary .name']);
-      const company = firstText(document, ['[data-field="company"]', '.job-detail-company .company-name']);
+      ${runtimeVisibleEmployer}
+    const sidebar = findDetailCompany();
+      const displayedCompany = sidebar.brand;
       const salaryElement = firstVisibleElement(document, ['[data-field="salary"]', '.job-primary .salary']);
       const salary = textOf(salaryElement);
-      const locationValue = firstText(document, ['[data-field="location"]']) || primaryMetadata[0] || '';
-      const experience = firstText(document, ['[data-field="experience"]']) || primaryMetadata[1] || '';
-      const education = firstText(document, ['[data-field="education"]']) || primaryMetadata[2] || '';
       const fixtureId = fixtureDescriptions[0]?.getAttribute('data-external-id')?.trim() || '';
       const pageJobId = current.pathname.match(/^\\/job_detail\\/([0-9A-Za-z_~-]{6,})\\.html$/u)?.[1] || '';
+      const employerProof = resolveVisibleEmployer(${JSON.stringify(visibleCard)}, pageJobId, title, displayedCompany);
+      const company = employerProof.company;
       const pathId = Boolean(pageJobId);
-      let selectedLength = textOf(selected).length;
+      const visibleDescription = renderedDescription(selected);
+      let selectedLength = visibleDescription.length;
       let selectedCount = selected ? 1 : 0;
       let valueSource = fixtureDescriptions.length === 1 ? 'fixture' : selected ? 'dom' : 'none';
       const detailApiPath = '/wapi/zpgeek/job/detail.json';
@@ -394,10 +434,16 @@ export function createBossReadOnlyValueProbeScript(
         httpOkCount: 0,
         schemaValidCount: 0,
         identityMatchCount: 0,
+        identity: { id: 'not_checked', title: 'not_checked', company: 'not_checked', description: 'not_checked' },
         searchIndexMatchCount: searchIndexApiResources.length,
         reason: selected ? 'dom_value_ready' : candidateApiResources.length === 0 ? 'detail_api_search_index_missing' : allowedApiResources.length !== 1 ? 'detail_api_resource_ambiguous_or_disallowed' : 'detail_api_not_requested',
       };
-      if (!selected && allowedApiResources.length === 1) {
+      const visibleOnlyCard = ${Boolean(visibleCard && !detailAccess)};
+      const fromRegistration = !!(sidebar.registration && employerProof.reason === 'public_title' && searchIndexApiResources.length === 1);
+      if (${!disableUnindexedRequest || Boolean(detailAccess)} && !visibleOnlyCard && roots.length === 1 && pageJobId && title && company && (displayedCompany || fromRegistration) && allowedApiResources.length === 1 && (!selected || searchIndexApiResources.length === 1)) {
+        selectedLength = 0;
+        selectedCount = 0;
+        valueSource = 'none';
         apiProbe.requestCount = 1;
         apiProbe.reason = 'detail_api_request_failed';
         try {
@@ -426,13 +472,16 @@ export function createBossReadOnlyValueProbeScript(
             const apiCompany = brandInfo && typeof brandInfo.brandName === 'string' ? brandInfo.brandName.trim() : '';
             const apiDescription = jobInfo && typeof jobInfo.postDescription === 'string' ? jobInfo.postDescription.trim() : '';
             const apiJobId = jobInfo && typeof jobInfo.encryptJobId === 'string' ? jobInfo.encryptJobId.trim() : '';
-            const normalizeIdentity = (text) => text.replace(/\\s+/gu, '').trim();
+            if (payload?.code === 0 && jobInfo && typeof jobInfo === 'object') {
+              apiProbe.identity = (${runtimeDetailIdentity})(
+                { id: pageJobId, title, company, description: selected === exact.element ? visibleDescription : '' },
+                { id: apiJobId, title: apiTitle, company: apiCompany, description: apiDescription },
+                searchIndexApiResources.length === 1, fromRegistration);
+            }
             const schemaValid = payload.code === 0 && apiTitle.length > 0 && apiTitle.length <= 300 && apiCompany.length > 0 && apiCompany.length <= 300 && apiDescription.length >= 40 && apiDescription.length <= 20000;
             if (schemaValid) {
               apiProbe.schemaValidCount = 1;
-              const domIdentityMatches = normalizeIdentity(apiTitle) === normalizeIdentity(title) && normalizeIdentity(apiCompany) === normalizeIdentity(company);
-              const pathIdentityMatches = !apiJobId || apiJobId === pageJobId;
-              if (domIdentityMatches && pathIdentityMatches) {
+              if (apiProbe.identity.accepted) {
                 apiProbe.identityMatchCount = 1;
                 apiProbe.reason = 'detail_api_value_ready';
                 selectedLength = apiDescription.length;
@@ -485,6 +534,12 @@ export function createBossReadOnlyValueProbeScript(
           unknown: descriptionSignals.filter((item) => item.precedingCategory === 'unknown').length,
         },
         value_source: valueSource,
+        visible_employer_reason: sidebar.registration && employerProof.reason === 'public_title' ? 'registration_not_brand' : employerProof.reason,
+        visible_employer_source: visibleOnlyCard ? 'visible_card_no_fetch' : detailAccess ? 'indexed_card' : 'page_only',
+        api_id_match: apiProbe.identity.id,
+        api_title_match: apiProbe.identity.title,
+        api_company_match: apiProbe.identity.company,
+        api_description_match: apiProbe.identity.description,
         api_resource_candidate_count: apiProbe.resourceCandidateCount,
         api_allowed_resource_count: apiProbe.allowedResourceCount,
         api_request_count: apiProbe.requestCount,

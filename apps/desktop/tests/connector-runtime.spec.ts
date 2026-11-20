@@ -27,8 +27,14 @@ describe("fair Connector polling", () => {
   it("acceptance replaces a cancelled pending kind before active work finishes", async () => {
     const scheduler = new ConnectorPageScheduler();
     let release!: () => void;
-    const gate = new Promise<void>((resolve) => { release = resolve; });
-    const active = scheduler.poll("command", () => true, () => gate);
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const active = scheduler.poll(
+      "command",
+      () => true,
+      () => gate,
+    );
     const stale = vi.fn(() => Promise.resolve("stale"));
     const cancelled = scheduler.poll("message", () => true, stale);
     scheduler.cancelPending();
@@ -36,7 +42,9 @@ describe("fair Connector polling", () => {
     const replacement = scheduler.poll("message", () => true, fresh);
     expect(await cancelled).toEqual({ ran: false });
     expect(fresh).not.toHaveBeenCalled();
-    expect(await scheduler.tryRun(() => Promise.resolve("overlap"))).toEqual({ ran: false });
+    expect(await scheduler.tryRun(() => Promise.resolve("overlap"))).toEqual({
+      ran: false,
+    });
     release();
     await active;
     expect(await replacement).toEqual({ ran: true, value: "fresh-generation" });
@@ -313,6 +321,7 @@ class SyntheticConversationConnector implements RecruitingConnector {
 
   openSearch = vi.fn<RecruitingConnector["openSearch"]>();
   scanVisibleResults = vi.fn<RecruitingConnector["scanVisibleResults"]>();
+  readPublishedJobDocument = vi.fn<RecruitingConnector["readPublishedJobDocument"]>();
   readJobDetail = vi.fn<RecruitingConnector["readJobDetail"]>();
   openJobDetail = vi.fn<RecruitingConnector["openJobDetail"]>();
   sendFile = vi.fn<RecruitingConnector["sendFile"]>();
@@ -425,6 +434,162 @@ describe("deterministic Connector command and message synchronization", () => {
     ]);
   });
 
+  it.each(["identity", "truncated"] as const)("skips only the unusable %s document and reads the remaining keyword results without navigating", async (reason) => {
+    const connector = new SyntheticConversationConnector(),
+      target = backend(connector.trace);
+    const mk = (id: string) => ({
+      external_id: id,
+      source_url: `https://www.zhipin.com/job_detail/${id}.html`,
+      title: "示例岗位",
+      company: "示例企业",
+      location: "上海",
+      salary_min: null,
+      salary_max: null,
+      experience: null,
+      education: null,
+    });
+    const a = mk("public001"),
+      b = mk("public002"), c = mk("public003");
+    connector.scanVisibleResults.mockResolvedValue([a, b, c]);
+    connector.readPublishedJobDocument
+      .mockResolvedValueOnce({ kind: "incomplete", reason })
+      .mockResolvedValueOnce({
+        kind: "complete",
+        detail: { ...b, jd_text: "完整示例职位描述乙" },
+      })
+      .mockResolvedValueOnce({
+        kind: "complete",
+        detail: { ...c, jd_text: "完整示例职位描述丙" },
+      });
+    const exec = new ConnectorCommandExecutor(
+      connector,
+      target.port,
+      new MessageSyncCursor(),
+      () => "synthetic",
+    );
+    expect(
+      await exec.execute({
+        id: "open",
+        kind: "open_search",
+        trigger_source: "goal",
+        status: "leased",
+        payload: { target_external_id: "search", keywords: ["Python"] },
+      }),
+    ).toEqual({ shouldPause: true });
+    expect(target.events.map(event => event.external_id)).toEqual([b.external_id, c.external_id]);
+    expect(target.results).toEqual([
+      {
+        id: "open",
+        status: "failed",
+        code: `public_docs_partial:2:1:${reason}`,
+      },
+    ]);
+    expect(connector.openJobDetail).not.toHaveBeenCalled();
+    expect(connector.readJobDetail).not.toHaveBeenCalled();
+  });
+
+  it("does not use the published-document reader for scheduled or unspecified searches", async () => {
+    const card = {
+      external_id: "public001",
+      source_url: "https://www.zhipin.com/job_detail/public001.html",
+      title: "合成岗位",
+      company: "合成企业",
+      location: "上海",
+      salary_min: null,
+      salary_max: null,
+      experience: null,
+      education: null,
+    };
+    for (const marker of [{ trigger_source: "scheduled" }, {}]) {
+      const connector = new SyntheticConversationConnector(),
+        target = backend(connector.trace);
+      connector.scanVisibleResults.mockResolvedValue([card]);
+      connector.readJobDetail.mockResolvedValue({
+        ...card,
+        jd_text: "合成岗位描述",
+      });
+      const executor = new ConnectorCommandExecutor(
+        connector,
+        target.port,
+        new MessageSyncCursor(),
+        () => "synthetic",
+      );
+      await executor.execute({
+        ...marker,
+        id: "search",
+        kind: "open_search",
+        status: "leased",
+        payload: { target_external_id: "search", keywords: ["Python"] },
+      });
+      expect(connector.readPublishedJobDocument).not.toHaveBeenCalled();
+      expect(connector.openJobDetail).toHaveBeenCalledOnce();
+      expect(target.results).toEqual([
+        { id: "search", status: "succeeded", code: "bounded_search_completed" },
+      ]);
+    }
+  });
+
+  it.each(["revoked", "wrong-id", "wrong-route"] as const)(
+    "refuses to import a searched detail on %s",
+    async (kind) => {
+      const connector = new SyntheticConversationConnector();
+      const card = {
+        external_id: "original",
+        source_url: "https://www.zhipin.com/job_detail/original.html",
+        title: null,
+        company: null,
+        location: null,
+        salary_min: null,
+        salary_max: null,
+        experience: null,
+        education: null,
+      };
+      let current = true;
+      connector.scanVisibleResults.mockResolvedValue([card, card]);
+      connector.readJobDetail.mockImplementation(() => {
+        if (kind === "revoked") current = false;
+        return Promise.resolve({
+          ...card,
+          jd_text: "Synthetic detail",
+          ...(kind === "wrong-id"
+            ? { external_id: "another-id" }
+            : kind === "wrong-route"
+              ? { source_url: "https://www.zhipin.com/job_detail/another.html" }
+              : {}),
+        });
+      });
+      const target = backend(connector.trace);
+      const executor = new ConnectorCommandExecutor(
+        connector,
+        target.port,
+        new MessageSyncCursor(),
+        () => "event-search",
+      );
+      await executor.execute(
+        {
+          id: "s",
+          kind: "open_search",
+          status: "leased",
+          payload: { target_external_id: "task" },
+        },
+        () => current,
+      );
+      expect(target.events).toEqual([]);
+      expect(connector.openJobDetail).toHaveBeenCalledTimes(1);
+      expect(target.results).toEqual([
+        {
+          id: "s",
+          status: "failed",
+          code:
+            "connector_fail_closed:" +
+            (kind === "revoked"
+              ? "search_window_revoked"
+              : "search_detail_identity_mismatch"),
+        },
+      ]);
+    },
+  );
+
   it("reports a bounded search failure reason without page content", async () => {
     const connector = new SyntheticConversationConnector();
     connector.openSearch.mockResolvedValue();
@@ -461,7 +626,33 @@ describe("deterministic Connector command and message synchronization", () => {
     ]);
   });
 
-  it("skips an invalid short JD and continues to the next visible job", async () => {
+  it.each([
+    ["connector_fail_closed:captcha_visible", true],
+    ["connector_fail_closed:risk_control_visible", true],
+    ["page_blocked", true],
+    ["public_document_access_blocked", true],
+    ["search_index_incomplete", false],
+  ] as const)("revokes only an observed search access gate (%s), even when reporting fails", async (reason, blocked) => {
+    const connector = new SyntheticConversationConnector();
+    connector.scanVisibleResults.mockRejectedValue(new Error(reason));
+    const trace: string[] = [];
+    const executor = new ConnectorCommandExecutor(
+      connector,
+      {
+        ...backend(connector.trace).port,
+        result: async () => { trace.push("report"); throw new Error("offline"); },
+      },
+      new MessageSyncCursor(),
+      () => "synthetic",
+    );
+    await expect(executor.execute({
+      id: "search", kind: "open_search", status: "leased",
+      trigger_source: "goal", payload: { target_external_id: "task", keywords: ["Python"] },
+    }, () => true, () => { trace.push("revoke"); })).rejects.toThrow("offline");
+    expect(trace).toEqual(blocked ? ["revoke", "report"] : ["report"]);
+  });
+
+  it("reports a rejected JD as incomplete and continues to the next published document", async () => {
     const connector = new SyntheticConversationConnector();
     connector.openSearch.mockResolvedValue();
     connector.scanVisibleResults.mockResolvedValue([
@@ -488,30 +679,36 @@ describe("deterministic Connector command and message synchronization", () => {
         education: null,
       },
     ]);
-    connector.readJobDetail
+    connector.readPublishedJobDocument
       .mockResolvedValueOnce({
-        external_id: "short-job",
-        source_url: "https://www.zhipin.com/job_detail/short-job.html",
-        jd_text: "过短描述",
-        title: "短描述岗位",
-        company: "合成甲公司",
-        location: "上海",
-        salary_min: 10000,
-        salary_max: 20000,
-        experience: null,
-        education: null,
+        kind: "complete",
+        detail: {
+          external_id: "short-job",
+          source_url: "https://www.zhipin.com/job_detail/short-job.html",
+          jd_text: "过短描述",
+          title: "短描述岗位",
+          company: "合成甲公司",
+          location: "上海",
+          salary_min: 10000,
+          salary_max: 20000,
+          experience: null,
+          education: null,
+        },
       })
       .mockResolvedValueOnce({
-        external_id: "complete-job",
-        source_url: "https://www.zhipin.com/job_detail/complete-job.html",
-        jd_text: "完整的合成职位描述",
-        title: "完整描述岗位",
-        company: "合成乙公司",
-        location: "上海",
-        salary_min: 20000,
-        salary_max: 30000,
-        experience: null,
-        education: null,
+        kind: "complete",
+        detail: {
+          external_id: "complete-job",
+          source_url: "https://www.zhipin.com/job_detail/complete-job.html",
+          jd_text: "完整的合成职位描述",
+          title: "完整描述岗位",
+          company: "合成乙公司",
+          location: "上海",
+          salary_min: 20000,
+          salary_max: 30000,
+          experience: null,
+          education: null,
+        },
       });
     const events: string[] = [];
     const results: Array<{ id: string; status: string; code: string }> = [];
@@ -543,6 +740,7 @@ describe("deterministic Connector command and message synchronization", () => {
       executor.execute({
         id: "cmd-search-skip",
         kind: "open_search",
+        trigger_source: "immediate",
         status: "leased",
         payload: {
           target_external_id: "search-task-001",
@@ -553,13 +751,13 @@ describe("deterministic Connector command and message synchronization", () => {
           limit: 2,
         },
       }),
-    ).resolves.toEqual({ shouldPause: false });
+    ).resolves.toEqual({ shouldPause: true });
     expect(events).toEqual(["short-job", "complete-job"]);
     expect(results).toEqual([
       {
         id: "cmd-search-skip",
-        status: "succeeded",
-        code: "bounded_search_completed",
+        status: "failed",
+        code: "public_docs_partial:1:1:invalid",
       },
     ]);
   });

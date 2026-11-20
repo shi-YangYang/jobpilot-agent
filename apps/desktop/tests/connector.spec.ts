@@ -47,7 +47,7 @@ import {
   type BossReadOnlyJobIndexProbe,
 } from "../src/connectors/boss/read-only-job-index";
 import { parseBossReadOnlyJobListResponse } from "../src/connectors/boss/read-only-network-capture";
-import { createBossReadOnlyValueProbeScript } from "../src/connectors/boss/value-probe";
+import { createBossReadOnlyValueProbeScript, type BossReadOnlyValueProbe } from "../src/connectors/boss/value-probe";
 import {
   BOSS_ORIGIN,
   resolveConnectorOrigin,
@@ -158,7 +158,7 @@ class RuntimeConnectorFixture {
     if (withFileControls) this.installFileControls();
   }
 
-  connector(): BossConnector {
+  connector(configure?: (port: WebContentsPort) => void): BossConnector {
     const webContents: WebContentsPort = {
       getURL: () => this.currentUrl,
       loadURL: (url) => {
@@ -179,6 +179,7 @@ class RuntimeConnectorFixture {
           this.debuggerCommand(method, params),
       },
     };
+    configure?.(webContents);
     const browserSession: SessionPort = {
       clearStorageData: () => Promise.resolve(),
       clearCache: () => Promise.resolve(),
@@ -525,145 +526,46 @@ describe("BOSS synthetic connector fixture", () => {
     expect(capabilityProbes).toBe(2);
   });
 
-  it("resolves a configured city name to the BOSS city code before navigation", async () => {
-    let currentUrl = BOSS_ORIGIN;
-    const loadedUrls: string[] = [];
-    const executedScripts: string[] = [];
-    const webContents: WebContentsPort = {
-      getURL: () => currentUrl,
-      loadURL: (url) => {
-        currentUrl = url;
-        loadedUrls.push(url);
-        return Promise.resolve();
-      },
-      executeJavaScript: <T>(code: string) => {
-        executedScripts.push(code);
-        if (code.includes("/wapi/zpCommon/data/city.json")) {
-          return Promise.resolve({ code: "101020100", count: 1 } as T);
-        }
-        return Promise.resolve({
-          kind: "search",
-          connectorVersion: "boss-web-v2026.08",
-          reason: "unique_search_root",
-        } as T);
-      },
-      debugger: {
-        isAttached: () => false,
-        attach: () => undefined,
-        detach: () => undefined,
-        sendCommand: () => Promise.resolve({}),
-      },
-    };
-    const browserSession: SessionPort = {
-      clearStorageData: () => Promise.resolve(),
-      clearCache: () => Promise.resolve(),
-      clearAuthCache: () => Promise.resolve(),
-    };
-    const connector = new BossConnector(
-      webContents,
-      browserSession,
-      () => undefined,
-      BOSS_ORIGIN,
-      { attempts: 1, intervalMs: 0 },
-    );
-    connector.resume();
-
-    await connector.openSearch({
-      keywords: ["后端"],
-      city: "上海",
-      salary_min: null,
-      salary_max: null,
-      experience: null,
-      education: null,
-      excluded_companies: [],
-    });
-
-    expect(executedScripts).toHaveLength(2);
-    expect(executedScripts[0]).toContain(String.raw`/^\d{6,12}$/u`);
-    expect(loadedUrls).toHaveLength(1);
-    expect(new URL(loadedUrls[0] ?? "").searchParams.get("city")).toBe(
-      "101020100",
-    );
-  });
-
-  it("serves an exact Fixture city dictionary contract for production resolution", async () => {
-    const server = new BossFixtureServer();
-    await server.start();
-    try {
-      const cityEndpoint = `${server.origin}/wapi/zpCommon/data/city.json`;
-      const cityResponse = await fetch(cityEndpoint);
-      expect(cityResponse.status).toBe(200);
-      expect(cityResponse.headers.get("content-type")).toContain(
-        "application/json",
-      );
-      await expect(cityResponse.json()).resolves.toEqual({
-        code: 0,
-        zpData: {
-          hotCityList: [{ code: "990000001", name: "上海" }],
-          locationCity: null,
-          cityList: [],
-        },
-      });
-
-      const rejectedResponses = await Promise.all([
-        fetch(cityEndpoint, { method: "POST" }),
-        fetch(`${cityEndpoint}?unexpected=1`),
-        fetch(`${server.origin}/wapi/zpCommon/data/cities.json`),
-      ]);
-      expect(rejectedResponses.map((response) => response.status)).toEqual([
-        404, 404, 404,
-      ]);
-      await expect(
-        Promise.all(rejectedResponses.map((response) => response.text())),
-      ).resolves.toEqual(["not found", "not found", "not found"]);
-
-      const initialUrl = `${server.origin}/web/geek/jobs`;
+  it.each([
+    ['<a href="/web/geek/jobs?city=990000001">上海市</a>', "", "990000001"],
+    ['<a href="/c990000005/">上海</a>', "", "990000005"],
+    ['<span aria-label="当前城市">上海</span>', "?city=990000002", "990000002"],
+    [
+      '<main class="page-jobs"><div class="filter-condition"><div class="filter-condition-inner"><div class="city-label active">上海<i></i></div></div></div></main>',
+      "?city=990000003",
+      "990000003",
+    ],
+    [
+      '<main class="page-jobs"><div class="filter-condition filter-condition-inner"><div class="city-label"><span>上海</span><i aria-hidden="true">⌄</i></div></div></main>',
+      "?city=990000004",
+      "990000004",
+    ],
+    ['<a hidden href="/web/geek/jobs?city=990000001">上海</a>', "", null],
+    [
+      '<a href="/web/geek/jobs?city=990000001">上海</a><a href="/web/geek/jobs?city=990000002">上海</a>',
+      "",
+      null,
+    ],
+    ['<span aria-label="当前城市">北京</span>', "?city=990000002", null],
+  ])(
+    "resolves city from explicit visible evidence only: %s",
+    async (markup, query, expectedCode) => {
+      const url = "http://127.0.0.1:19002/web/geek/jobs" + query;
       const dom = new JSDOM(
-        await fetch(initialUrl).then((value) => value.text()),
+        '<main class="job-list-container"></main>' + markup,
         {
-          url: initialUrl,
+          url,
           runScripts: "outside-only",
         },
       );
-      Object.defineProperty(dom.window, "fetch", {
-        configurable: true,
-        value: (input: string, init?: RequestInit) =>
-          fetch(new URL(input, dom.window.location.href), init),
+      const fetch = vi.fn(() => {
+        throw new Error("unexpected network access");
       });
-      let currentUrl = initialUrl;
-      const loadedUrls: string[] = [];
-      const webContents: WebContentsPort = {
-        getURL: () => currentUrl,
-        loadURL: (url) => {
-          currentUrl = url;
-          loadedUrls.push(url);
-          return Promise.resolve();
-        },
-        executeJavaScript: <T>(code: string) =>
-          Promise.resolve(dom.window.eval(code) as T),
-        debugger: {
-          isAttached: () => false,
-          attach: () => undefined,
-          detach: () => undefined,
-          sendCommand: () => Promise.resolve({}),
-        },
-      };
-      const browserSession: SessionPort = {
-        clearStorageData: () => Promise.resolve(),
-        clearCache: () => Promise.resolve(),
-        clearAuthCache: () => Promise.resolve(),
-      };
-      const connector = new BossConnector(
-        webContents,
-        browserSession,
-        () => undefined,
-        server.origin,
-        { attempts: 1, intervalMs: 0 },
-      );
-      connector.resume();
-
-      await connector.openSearch({
-        keywords: ["后端"],
+      Object.defineProperty(dom.window, "fetch", { value: fetch });
+      const { connector, loadedUrls } = productionConnectorForDom(dom, url);
+      connector.resumeReadOnly();
+      const operation = connector.openSearch({
+        keywords: ["Python"],
         city: "上海",
         salary_min: null,
         salary_max: null,
@@ -671,15 +573,21 @@ describe("BOSS synthetic connector fixture", () => {
         education: null,
         excluded_companies: [],
       });
-
-      expect(loadedUrls).toHaveLength(1);
-      expect(new URL(loadedUrls[0] ?? "").searchParams.get("city")).toBe(
-        "990000001",
-      );
-    } finally {
-      await server.close();
-    }
-  });
+      if (expectedCode) {
+        await operation;
+        expect(loadedUrls).toHaveLength(1);
+        expect(new URL(loadedUrls[0]!).searchParams.get("city")).toBe(
+          expectedCode,
+        );
+      } else {
+        await expect(operation).rejects.toThrow(
+          /city_code_(?:unresolved|ambiguous)/u,
+        );
+        expect(loadedUrls).toEqual([]);
+      }
+      expect(fetch).not.toHaveBeenCalled();
+    },
+  );
 
   it("retries a read when the BOSS renderer navigates between frames", async () => {
     const dom = new JSDOM(
@@ -2259,6 +2167,51 @@ describe("BOSS synthetic connector fixture", () => {
     expect(fixture.outboundAttachmentIds()).toEqual(before);
   });
 
+  it.each(["detached", "tearing down"] as const)(
+    "preserves an uncertain attachment outcome when its window closes (%s)",
+    async (debuggerState) => {
+      const fixture = new RuntimeConnectorFixture(true);
+      let destroyed = false;
+      let destroyedDebuggerReads = 0;
+      fixture.fileBehavior = () => {
+        destroyed = true;
+      };
+      const connector = fixture.connector((wc) => {
+        const port = wc.debugger;
+        const isAttached = port.isAttached.bind(port);
+        port.isAttached = () => {
+          if (!destroyed) return isAttached();
+          if (debuggerState === "tearing down")
+            throw new Error("Object has been destroyed");
+          return false;
+        };
+        Object.defineProperty(wc, "debugger", {
+          get() {
+            if (destroyed) {
+              destroyedDebuggerReads++;
+              throw new Error("Object has been destroyed");
+            }
+            return port;
+          },
+        });
+        const execute = wc.executeJavaScript.bind(wc);
+        wc.executeJavaScript = <T>(script: string, gesture?: boolean) =>
+          destroyed
+            ? Promise.reject(new Error("Object has been destroyed"))
+            : execute<T>(script, gesture);
+      });
+
+      await expect(
+        connector.sendFile(path.resolve("synthetic", "approved.pdf"), conversationContext),
+      ).resolves.toEqual({
+        status: "unknown",
+        resultCode: "upload_result_unknown",
+      });
+      expect(fixture.fileClicks).toBe(1);
+      expect(destroyedDebuggerReads).toBe(0);
+    },
+  );
+
   it("returns unknown when the new attachment lacks a stable id", async () => {
     const fixture = new RuntimeConnectorFixture(true);
     fixture.fileBehavior = () => {
@@ -2555,7 +2508,8 @@ describe("BOSS synthetic connector fixture", () => {
     ]);
     connector.resumeReadOnly();
 
-    await expect(connector.scanVisibleResults(50)).resolves.toEqual([
+    const observe = vi.fn();
+    await expect(connector.scanVisibleResults(50, observe)).resolves.toEqual([
       {
         external_id: "realjob001",
         source_url: "https://www.zhipin.com/job_detail/realjob001.html",
@@ -2569,14 +2523,46 @@ describe("BOSS synthetic connector fixture", () => {
       },
     ]);
 
+    expect(observe).toHaveBeenLastCalledWith({
+      visible_job_count: 1,
+      protocol_job_count: 1,
+      indexed_job_count: 1,
+    });
     connector.setCapturedJobCandidatesProvider(() => []);
-    await expect(connector.scanVisibleResults(50)).resolves.toMatchObject([
+    await expect(connector.scanVisibleResults(50, observe)).rejects.toThrow(
+      "search_identity_not_indexed",
+    );
+    expect(observe).toHaveBeenLastCalledWith({
+      visible_job_count: 1,
+      protocol_job_count: 0,
+      indexed_job_count: 0,
+    });
+    connector.setCapturedJobCandidatesProvider(() => null);
+    await expect(
+      connector.scanVisibleResults(50, observe),
+    ).resolves.toMatchObject([
       {
         external_id: "realjob001",
         title: "后端工程师",
         company: "合成科技",
       },
     ]);
+
+    expect(observe).toHaveBeenLastCalledWith({
+      visible_job_count: 1,
+      protocol_job_count: null,
+      indexed_job_count: null,
+    });
+
+    const knownCard = requiredElement(dom.window.document, ".job-card-wrap");
+    const anonymous = knownCard.cloneNode(true) as HTMLElement;
+    anonymous.insertAdjacentHTML("afterbegin", '<a class="boss-info is-anonymous"></a>');
+    knownCard.before(anonymous);
+    await expect(connector.scanVisibleResults(50, observe)).resolves.toHaveLength(1);
+    expect(observe).toHaveBeenLastCalledWith({
+      visible_job_count: 2, protocol_job_count: null, indexed_job_count: null, anonymous_skipped_count: 1,
+    });
+    anonymous.remove();
 
     requiredElement(dom.window.document, ".job-salary").textContent = "面议";
     await expect(connector.scanVisibleResults(50)).resolves.toMatchObject([
@@ -2595,11 +2581,23 @@ describe("BOSS synthetic connector fixture", () => {
         company: "合成科技",
       },
     ]);
-    await expect(connector.scanVisibleResults(50)).rejects.toThrow(
+    const extra = requiredElement(
+      dom.window.document,
+      ".job-card-wrap",
+    ).cloneNode(true) as HTMLElement;
+    extra.querySelector(".job-name")!.textContent = "不匹配的岗位";
+    requiredElement(dom.window.document, ".job-list-container").append(extra);
+    await expect(connector.scanVisibleResults(50, observe)).rejects.toThrow(
       "search_identity_not_indexed",
     );
+    expect(observe).toHaveBeenLastCalledWith({
+      visible_job_count: 2,
+      protocol_job_count: 1,
+      indexed_job_count: 1,
+    });
+    extra.remove();
 
-    connector.setCapturedJobCandidatesProvider(() => []);
+    connector.setCapturedJobCandidatesProvider(() => null);
     requiredElement(dom.window.document, ".company-location").remove();
     await expect(connector.scanVisibleResults(50)).rejects.toThrow(
       "job_card_incomplete:location",
@@ -2653,14 +2651,8 @@ describe("BOSS synthetic connector fixture", () => {
       dom,
       dom.window.location.href,
     );
-    connector.setCapturedJobCandidatesProvider(() => [
-      {
-        job_id: "realjob001",
-        security_id: "synthetic-security-id-0001",
-        title: "后端工程师",
-        company: "合成科技",
-      },
-    ]);
+    // DOM-only read: an indexed record is covered by the following API test.
+    connector.setCapturedJobCandidatesProvider(() => null);
     connector.resumeReadOnly();
 
     await expect(connector.readJobDetail()).resolves.toMatchObject({
@@ -2679,9 +2671,199 @@ describe("BOSS synthetic connector fixture", () => {
       salary_min: null,
       salary_max: null,
     });
+
+    // One location container and separate, unordered metadata leaves.
+    const primary = requiredElement(dom.window.document, ".job-primary");
+    primary.innerHTML = `<div class="info-primary"><div class="name"><h1>后端工程师</h1></div>
+      <span>本科</span><p class="text-desc"><a class="text-city">上海</a></p>
+      <span>3-5年</span><span hidden>硕士</span></div>`;
+    await expect(connector.readJobDetail()).resolves.toMatchObject({
+      location: "上海", experience: "3-5年", education: "本科",
+    });
+    requiredElement(dom.window.document, ".info-primary").insertAdjacentHTML(
+      "beforeend", "<span>硕士</span>",
+    );
+    dom.window.document.body.insertAdjacentHTML(
+      "beforeend", '<aside><span data-field="education">硕士</span></aside>',
+    );
+    await expect(connector.readJobDetail()).rejects.toThrow("detail_missing:edu");
   });
 
-  it("replaces a short DOM summary with the complete same-origin API JD", async () => {
+  it("corroborates a disclosed employer only with the exact card, visible heading, path and published page title", async () => {
+    const id = "synthjob001", company = "合成公司", title = "平台工程师";
+    const source_url = "https://www.zhipin.com/job_detail/" + id + ".html";
+    const dom = new JSDOM(`<!doctype html><title>「平台工程师招聘」_合成公司招聘-BOSS直聘</title>
+      <main class="job-detail"><section class="job-primary"><h1>平台工程师</h1>
+      <span class="text-desc">上海</span><span class="text-desc">3年</span><span class="text-desc">本科</span></section>
+      <section class="job-detail-section"><h3>职位描述</h3><div class="job-sec-text">维护服务</div></section>
+      <section class="more-job-section"><aside class="job-detail-company"><span class="company-name">其他公司</span></aside></section></main>`, {
+        url: "http://127.0.0.1:19002/job_detail/" + id + ".html", runScripts: "outside-only",
+    });
+    const { connector } = productionConnectorForDom(dom, dom.window.location.href);
+    connector.setCapturedJobCandidatesProvider(() => null);
+    connector.resumeReadOnly();
+    const card = { external_id: id, source_url, title, company };
+    const read = () => connector.readJobDetail(undefined, card);
+    await expect(read()).resolves.toMatchObject({ company, title, external_id:id });
+    await expect(connector.readJobDetail()).rejects.toThrow("detail_missing:company:card_missing");
+    await expect(connector.readJobDetail(undefined,{...card, external_id:"anotherjob"})).rejects.toThrow("search_detail_identity_mismatch");
+    await expect(connector.readJobDetail(undefined,{...card, title:"工程师"})).rejects.toThrow("detail_missing:company:card_title");
+    dom.window.document.title = "「平台工程师招聘」_合成公司二部招聘-BOSS直聘";
+    await expect(read()).rejects.toThrow("detail_missing:company:titled_employer");
+    dom.window.document.title = "「平台工程师招聘」_合成公司招聘-BOSS直聘";
+    dom.window.document.title = "BOSS直聘";
+    await expect(read()).rejects.toThrow("detail_missing:company:title_not_ready");
+    dom.window.document.title = "「别的岗位招聘」_合成公司招聘-BOSS直聘";
+    await expect(read()).rejects.toThrow("detail_missing:company:titled_job");
+    dom.window.document.title = "「平台工程师招聘」_合成公司招聘-BOSS直聘";
+    const header = requiredElement(dom.window.document, "h1");
+    header.textContent = "其他工程师";
+    await expect(read()).rejects.toThrow("detail_missing:company:card_title");
+    header.textContent = title;
+    dom.window.document.body.insertAdjacentHTML("beforeend", '<aside class="job-detail-company"><span class="company-name">冲突公司</span></aside>');
+    await expect(read()).rejects.toThrow("detail_missing:company:sidebar_conflict");
+    dom.window.close();
+  });
+
+  it("retains unknown optional requirements only for a verified search card with a readable JD", async () => {
+    const id = "synthjob004", company = "合成品牌", title = "平台工程师";
+    const path = "/job_detail/" + id + ".html";
+    const dom = new JSDOM(`<!doctype html><title>「平台工程师招聘」_合成品牌招聘-BOSS直聘</title>
+      <main class="job-detail"><div class="job-primary"><div class="info-primary">
+      <h1>平台工程师</h1><span class="text-city">上海</span></div></div>
+      <aside class="job-detail-company"><span class="company-name">合成品牌</span></aside>
+      <section class="job-detail-section"><span>职位描述</span><div class="job-sec-text">维护平台服务并编写测试。</div></section>
+      <section class="job-detail-section"><aside class="job-detail-company"><h3>公司介绍</h3><div class="job-sec-text">公司简介不是岗位正文。</div></aside></section>
+      <section class="job-detail-section"><div class="more-job-section"><span>职位描述</span><div class="job-sec-text">别的岗位。</div></div></section></main>`,
+      {url: "http://127.0.0.1:19002" + path, runScripts: "outside-only"});
+    const {connector} = productionConnectorForDom(dom, dom.window.location.href);
+    connector.resumeReadOnly();
+    connector.setCapturedJobCandidatesProvider(() => [{job_id:id, security_id:"synthetic-index-id-0000001", title, company}]);
+    const fetchMock = vi.fn(() => { throw new Error("unexpected_request"); });
+    Object.defineProperty(dom.window, "fetch", {value:fetchMock});
+    const card = {external_id:id, source_url:"https://www.zhipin.com" + path, title, company};
+    const read = () => connector.readJobDetail(undefined, card);
+    await expect(read()).resolves.toMatchObject({title, company, location:"上海", jd_text:"维护平台服务并编写测试。", experience:null, education:null});
+    await expect(connector.readJobDetail()).rejects.toThrow("detail_missing:exp.edu");
+    requiredElement(dom.window.document, ".job-sec-text").remove();
+    await expect(read()).rejects.toThrow("detail_description_incomplete");
+    expect(fetchMock).not.toHaveBeenCalled();
+    dom.window.close();
+  });
+
+  it("reads the single visible description before the peer salary heading and never guesses an unlabelled split", async () => {
+    const id = "synthjob005", company = "合成品牌", title = "工程师", path = "/job_detail/" + id + ".html";
+    const dom = new JSDOM(`<!doctype html><title>「工程师招聘」_合成品牌招聘-BOSS直聘</title>
+      <main class="job-detail"><div class="job-primary"><div class="info-primary"><h1>工程师</h1>
+      <span class="text-city">上海</span></div></div><aside class="job-detail-company"><span class="company-name">合成品牌</span></aside>
+      <section class="job-detail-section"><h3>职位描述</h3><div class="job-keyword-list">技术</div>
+      <div class="job-sec-text">维护平台服务<br>并编写测试。</div><div role="heading" aria-level="3">薪资详情</div>
+      <div class="job-sec-text">薪资构成，不是岗位职责。</div></section>
+      <section class="job-detail-section"><div class="job-detail-company company-info-box"><h3>公司介绍</h3><div class="job-sec-text">企业简介。</div></div></section></main>`,
+      {url:"http://127.0.0.1:19002" + path, runScripts:"outside-only"});
+    const {connector} = productionConnectorForDom(dom,dom.window.location.href);
+    connector.resumeReadOnly(); connector.setCapturedJobCandidatesProvider(() => null);
+    const card = {external_id:id, source_url:"https://www.zhipin.com"+path, title, company};
+    const read = () => connector.readJobDetail(undefined,card);
+    const rendered = "维护平台服务\n并编写测试。";
+    Object.defineProperty(requiredElement(dom.window.document, ".job-sec-text"), "innerText", {value:rendered});
+    await expect(read()).resolves.toMatchObject({jd_text:rendered, experience:null});
+    requiredElement(dom.window.document, "[role=heading]").removeAttribute("role");
+    await expect(read()).rejects.toThrow("detail_description_incomplete");
+    const section = requiredElement(dom.window.document, ".job-detail-section");
+    const probe = () => dom.window.eval(createBossReadOnlyValueProbeScript(dom.window.location.origin, null, null, true));
+    for (const tag of ["h3", "span"]) {
+      section.innerHTML = `<div><${tag}>职位描述</${tag}></div><div><${tag}>薪资详情</${tag}><div class="job-sec-text">这一段只属于薪资。</div></div>`;
+      await expect(read()).rejects.toThrow("detail_description_incomplete");
+      expect(await probe()).toMatchObject({detail:{selected_description_count:0, api_request_count:0}});
+      section.firstElementChild!.insertAdjacentHTML("beforeend", '<div class="job-sec-text">这里是岗位职责。</div>');
+      await expect(read()).resolves.toMatchObject({jd_text:"这里是岗位职责。"});
+      expect(await probe()).toMatchObject({detail:{selected_description_count:1, selected_description_length:"这里是岗位职责。".length}});
+    }
+    dom.window.close();
+  });
+
+  it("distinguishes a labelled registration name from the disclosed brand without overlooking conflicts", async () => {
+    const origin = "http://127.0.0.1:19002", id = "synthjob002", title = "平台工程师", company = "合成品牌";
+    const path = "/job_detail/" + id + ".html", description = "公开岗位的独立可见正文，应当逐项评估需求、编写程序并开展测试、维护系统，以及与团队协作交付软件。";
+    const dom = new JSDOM(`<!doctype html><title>「平台工程师招聘」_合成品牌招聘-BOSS直聘</title>
+      <main class="job-detail"><section class="job-primary"><h1>平台工程师</h1>
+      <span class="text-desc">上海</span><span class="text-desc">3年</span><span class="text-desc">本科</span></section>
+      <aside class="job-detail-company"><h3>工商信息</h3><ul class="level-list"><li class="company-name"><span>公司名称</span><span>合成登记名称</span></li></ul></aside>
+      <section class="job-detail-section"><h3>职位描述</h3><div class="job-sec-text">${description}</div></section></main>`, {
+      url: origin + path, runScripts: "outside-only",
+    });
+    let responseJd = description, responseBrand = company;
+    const fetchMock = vi.fn(async () => ({
+      ok: true, headers: { get: () => "application/json" },
+      json: async () => ({code: 0, zpData: { jobInfo: {jobName: title, postDescription: responseJd}, brandComInfo: {brandName: responseBrand} }}),
+    }));
+    Object.defineProperty(dom.window, "fetch", { value: fetchMock });
+    const { connector } = productionConnectorForDom(dom, dom.window.location.href);
+    connector.resumeReadOnly();
+    const card = {external_id: id, source_url: "https://www.zhipin.com" + path, title, company};
+    const read = () => connector.readJobDetail(undefined, card);
+    await expect(read()).resolves.toMatchObject({company, jd_text: description});
+    await expect(connector.readJobDetail()).rejects.toThrow("detail_missing:company:card_missing");
+    const publishHeader = requiredElement(dom.window.document, "aside h3");
+    publishHeader.textContent = "公司介绍";
+    await expect(read()).rejects.toThrow("detail_missing:company:sidebar_conflict");
+    publishHeader.textContent = "工商信息";
+    const label = requiredElement(dom.window.document, ".company-name span");
+    label.textContent = "招聘公司";
+    await expect(read()).rejects.toThrow("detail_missing:company:sidebar_conflict");
+    label.textContent = "公司名称";
+    const probe = await dom.window.eval(createBossReadOnlyValueProbeScript(origin, null, {id,path,title,company},true));
+    expect(probe).toMatchObject({detail:{visible_employer_reason:"registration_not_brand", api_request_count:0}});
+    expect(fetchMock).not.toHaveBeenCalled();
+    connector.setCapturedJobCandidatesProvider(() => [{job_id:id, security_id:"synthetic-index-id-0000001", title, company}]);
+    await expect(read()).resolves.toMatchObject({company, jd_text:description});
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    responseJd = "其他岗位的完整正文".repeat(8);
+    await expect(read()).rejects.toThrow("detail_api_job_id_mismatch");
+    responseJd = description;
+    responseBrand = "另一品牌";
+    await expect(read()).rejects.toThrow("detail_api_job_id_mismatch");
+    dom.window.close();
+  });
+
+  it("requires the full independently labelled description for a displayed brand when the response omits its job id", async () => {
+    const origin = "http://127.0.0.1:19002", id = "synthjob006", title = "合成岗位", company = "合成品牌";
+    const description = "Synthetic responsibility with a long common prefix shared by both jobs. Primary team.";
+    const dom = new JSDOM(`<main class="job-detail"><section class="job-primary"><h1>${title}</h1>
+      <i class="salary">20-30K</i><i class="text-desc">上海</i><i class="text-desc">3年</i><i class="text-desc">本科</i></section>
+      <aside class="job-detail-company"><span class="company-name">${company}</span></aside>
+      <section class="job-detail-section"><h3>职位描述</h3><div class="job-sec-text">${description}</div></section></main>`,
+      { url: origin + "/job_detail/" + id + ".html", runScripts:"outside-only" });
+    let remote = description.replace("Primary team", "Primary  team"), responseId: string | undefined;
+    const fetchMock = vi.fn(async () => ({ok:true, headers:{get:() => "application/json"}, json: async () => ({
+      code:0, zpData:{jobInfo:{jobName:title, encryptJobId:responseId, postDescription:remote}, brandComInfo:{brandName:company}},
+    })}));
+    Object.defineProperty(dom.window, "fetch", {value:fetchMock});
+    const access = {job_id:id, security_id:"synthetic-index-id-0000001",title,company};
+    const {connector} = productionConnectorForDom(dom,dom.window.location.href);
+    connector.resumeReadOnly();
+    connector.setCapturedJobCandidatesProvider(() => [access]);
+    const read = () => connector.readJobDetail();
+    const probe = async () => ((await dom.window.eval(createBossReadOnlyValueProbeScript(origin, access))) as BossReadOnlyValueProbe).detail;
+    await expect(read()).resolves.toMatchObject({jd_text:remote});
+    expect(await probe()).toMatchObject({api_id_match:"missing", api_title_match:"matched", api_company_match:"matched",
+      api_description_match:"matched", api_identity_match_count:1});
+    remote = description.replace("Primary", "Another");
+    await expect(read()).rejects.toThrow("detail_api_job_id_mismatch");
+    expect(await probe()).toMatchObject({api_description_match:"mismatch", api_identity_match_count:0});
+    remote = description;
+    responseId = "wrongjob001";
+    await expect(read()).rejects.toThrow("detail_api_job_id_mismatch");
+    expect(await probe()).toMatchObject({api_id_match:"mismatch", api_description_match:"not_checked", api_identity_match_count:0});
+    responseId = undefined;
+    requiredElement(dom.window.document, ".job-detail-section h3").remove();
+    await expect(read()).rejects.toThrow("detail_api_job_id_mismatch");
+    expect(await probe()).toMatchObject({api_description_match:"missing", api_identity_match_count:0});
+    dom.window.close();
+  });
+
+  it("reads the indexed detail once even when the page already has a complete JD", async () => {
     const apiDescription =
       "负责平台后端服务设计、开发与维护，要求熟悉 Python、Docker、PostgreSQL，并具备完整的软件工程实践经验。";
     const dom = new JSDOM(
@@ -2693,7 +2875,7 @@ describe("BOSS synthetic connector fixture", () => {
         </section>
         <aside class="job-detail-company"><span class="company-name">合成科技</span></aside>
         <section class="job-detail-section"><h3 class="title-item">职位描述</h3>
-          <div class="job-sec-text">负责后端开发。</div>
+          <div class="job-sec-text">负责岗位平台后端服务的日常维护，并与团队一起开展接口开发、数据质量检查、发布验证和线上故障分析。</div>
         </section>
       </main>`,
       {

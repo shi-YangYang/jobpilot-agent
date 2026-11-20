@@ -1240,6 +1240,7 @@ async def post_command_result(
         status=payload.status,
         result_code=payload.result_code,
         safe_error=payload.safe_error,
+        search_read=payload.search_read,
     )
 
 

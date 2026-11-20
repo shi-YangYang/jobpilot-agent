@@ -68,6 +68,8 @@
 
 桌面开发版使用 Docker Desktop。安装 `apps/desktop` 的依赖并启动 Docker Desktop 后，在项目根目录运行 `npm start`。首次启动会从 `.env.example` 创建 `.env`。已有 `.env` 时直接使用其中的配置，包括自定义的 PostgreSQL 连接。
 
+源码中的只读搜岗已接入无头浏览器：在专用 BOSS 窗口登录并关闭后，新搜索任务无需保持该窗口可见。运行时需本机安装 Chrome／Edge，或已有匹配的 Playwright Chromium；不会自动下载浏览器，也不会回退为纯协议读取。此路径仍待真实 BOSS 兼容性验证，现有 App／DMG 尚未更新。
+
 单独开发 Web 和后端时，可在项目根目录管理 Docker Compose 服务：
 
 ```sh

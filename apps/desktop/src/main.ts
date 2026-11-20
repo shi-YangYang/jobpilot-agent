@@ -1,3 +1,4 @@
+import { DiagnosticVisibleCards } from "./connectors/boss/detail-identity";
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
@@ -19,6 +20,7 @@ import {
 import type { IpcMainInvokeEvent } from "electron";
 
 import { BackendClient } from "./backend-client";
+import { HeadlessSearchWorker } from "./headless-search";
 import { StandaloneRuntimeManager } from "./standalone-runtime";
 import { DesktopRuntimeManager, SpawnProcessRunner } from "./desktop-runtime";
 import {
@@ -27,7 +29,10 @@ import {
 } from "./desktop-navigation";
 import { DesktopStateController } from "./desktop-state";
 import type { ConversationContext } from "./connectors/connector";
-import { BossConnector } from "./connectors/boss/connector";
+import {
+  BossConnector,
+  clearBossSessionData,
+} from "./connectors/boss/connector";
 import {
   createBossReadOnlyDiagnosticScript,
   type BossReadOnlyDiagnostic,
@@ -168,8 +173,12 @@ let pollingGeneration = 0;
 let connectorState: ConnectorState = "disabled";
 let backendState = "未连接";
 let heartbeatBusy = false;
+const diagnosticVisibleCards = new DiagnosticVisibleCards();
+let diagnosticNavigationEpoch = 0;
 const readOnlyJobAccessById = new Map<string, BossReadOnlyJobAccess>();
 let readOnlyNetworkCapture: BossReadOnlyNetworkCapture | null = null;
+let listCaptureEnabled = false;
+let captureGeneration = 0;
 let notificationBusy = false;
 let isQuitting = false;
 let readOnlyMode = false;
@@ -186,9 +195,48 @@ let runtimeInitialization: Promise<void> | null = null;
 let frontendOrigin = BACKEND_ORIGIN;
 let bootstrapUrl = "";
 let legacyControlUrl = "";
-let allowBossWindowClose = false;
 let safeQuitStarted = false;
 let legacyRuntimeDetected = false;
+const headlessSearchWorker = new HeadlessSearchWorker({
+  origin: BOSS_RUNTIME_ORIGIN,
+  readCookies: () =>
+    session.fromPartition(BOSS_PARTITION, { cache: true }).cookies.get({}),
+  minimumTaskIntervalMs: 45_000,
+  saveCookies: async (cookies, assertCurrent) => {
+    const jar = session.fromPartition(BOSS_PARTITION, { cache: true }).cookies;
+    for (const cookie of cookies) {
+      assertCurrent();
+      const host = cookie.domain?.replace(/^\./u, "");
+      const expected = new URL(BOSS_RUNTIME_ORIGIN);
+      if (
+        !host ||
+        ![
+          expected.hostname,
+          ...(expected.hostname === "www.zhipin.com" ? ["zhipin.com"] : []),
+        ].includes(host)
+      )
+        throw new Error("headless_cookie_scope_invalid");
+      await jar.set({
+        url: `${expected.protocol}//${host}${cookie.path || "/"}`,
+        name: cookie.name,
+        value: cookie.value,
+        path: cookie.path || "/",
+        ...(cookie.domain?.startsWith(".") ? { domain: cookie.domain } : {}),
+        ...(cookie.secure === undefined ? {} : { secure: cookie.secure }),
+        ...(cookie.httpOnly === undefined ? {} : { httpOnly: cookie.httpOnly }),
+        ...(cookie.sameSite === undefined ? {} : { sameSite: cookie.sameSite }),
+        ...(cookie.expirationDate === undefined
+          ? {}
+          : { expirationDate: cookie.expirationDate }),
+      });
+      assertCurrent();
+    }
+  },
+  onState: (state) => {
+    connectorState = state;
+    desktopState.update({ connectorState: state });
+  },
+});
 
 function getDeviceId(): string {
   const statePath = path.join(app.getPath("userData"), "device.json");
@@ -303,6 +351,7 @@ function createControlWindow(): BrowserWindow {
 }
 
 function createBossWindow(): BrowserWindow {
+  void headlessSearchWorker.cancel().catch(() => undefined);
   const bossSession = session.fromPartition(BOSS_PARTITION, { cache: true });
   bossSession.setPermissionRequestHandler(
     (_webContents, _permission, callback) => {
@@ -351,17 +400,11 @@ function createBossWindow(): BrowserWindow {
       event.preventDefault();
     }
   });
-  window.on("close", (event) => {
-    if (!allowBossWindowClose && !isQuitting) {
-      event.preventDefault();
-      window.hide();
-      desktopState.update({ bossWindowState: "hidden" });
-    }
-  });
   window.on("show", () => {
     desktopState.update({ bossWindowState: stopped ? "paused" : "visible" });
   });
   window.on("closed", () => {
+    suspendBossListCapture();
     stopConnectorPolling();
     connector?.stop();
     connectorState = "stopped";
@@ -370,9 +413,36 @@ function createBossWindow(): BrowserWindow {
     bossWindow = null;
     readOnlyMode = false;
     readOnlyPositionContext = null;
-    readOnlyJobAccessById.clear();
     readOnlyNetworkCapture = null;
     desktopState.update({ bossWindowState: "closed", connectorState });
+  });
+  window.on("hide", suspendBossListCapture);
+  window.on("minimize", suspendBossListCapture);
+  const updateCapturePage = (
+    url: string,
+    committed: boolean,
+    sameDocument = false,
+  ) => {
+    if (window !== bossWindow || !listCaptureEnabled || !window.isVisible())
+      return;
+    diagnosticNavigationEpoch++;
+    diagnosticVisibleCards.navigate(url);
+    readOnlyNetworkCapture?.navigate(url, committed, sameDocument);
+    if (
+      !sameDocument &&
+      (!URL.canParse(url) || !new URL(url).pathname.startsWith("/job_detail/"))
+    )
+      readOnlyJobAccessById.clear();
+  };
+  window.webContents.on("did-start-navigation", (event) => {
+    if (event.isMainFrame && !event.isSameDocument)
+      updateCapturePage(event.url, false);
+  });
+  window.webContents.on("did-navigate", (_event, url) =>
+    updateCapturePage(url, true),
+  );
+  window.webContents.on("did-navigate-in-page", (_event, url, isMainFrame) => {
+    if (isMainFrame) updateCapturePage(url, true, true);
   });
   connector = new BossConnector(
     window.webContents,
@@ -385,9 +455,14 @@ function createBossWindow(): BrowserWindow {
     BOSS_RUNTIME_ORIGIN,
   );
   connector.setCapturedJobCandidatesProvider(
-    () => readOnlyNetworkCapture?.getLatestJobs() ?? [],
+    () => readOnlyNetworkCapture?.getValidatedJobs() ?? null,
   );
   return window;
+}
+
+function assertBossWindowOpen(window: BrowserWindow): void {
+  if (window !== bossWindow || window.isDestroyed())
+    throw new Error("boss_runtime_window_closed");
 }
 
 function ensureCommandExecutor(): void {
@@ -424,6 +499,7 @@ async function loadBossRuntimeOrigin(window: BrowserWindow): Promise<void> {
       15_000,
     );
   } catch (error) {
+    assertBossWindowOpen(window);
     if (
       !isAllowedSameOriginRedirectAbort(
         error,
@@ -434,6 +510,7 @@ async function loadBossRuntimeOrigin(window: BrowserWindow): Promise<void> {
       throw error;
     }
   }
+  assertBossWindowOpen(window);
   await waitForBossRuntimeDocument(window);
 }
 
@@ -449,12 +526,20 @@ async function waitForBossRuntimeDocument(
       return false;
     }
   };
-  if (await documentReady()) return;
+  const ready = await documentReady();
+  assertBossWindowOpen(window);
+  if (ready) return;
+  const contents = window.webContents;
   await new Promise<void>((resolve, reject) => {
     const cleanup = (): void => {
       clearTimeout(timeout);
-      window.webContents.off("did-finish-load", handleFinished);
-      window.webContents.off("did-fail-load", handleFailed);
+      window.off("closed", handleClosed);
+      contents.off("did-finish-load", handleFinished);
+      contents.off("did-fail-load", handleFailed);
+    };
+    const handleClosed = (): void => {
+      cleanup();
+      reject(new Error("boss_runtime_window_closed"));
     };
     const handleFinished = (): void => {
       cleanup();
@@ -475,19 +560,48 @@ async function waitForBossRuntimeDocument(
       cleanup();
       reject(new Error("boss_runtime_load_timeout"));
     }, 15_000);
-    window.webContents.on("did-finish-load", handleFinished);
-    window.webContents.on("did-fail-load", handleFailed);
+    window.once("closed", handleClosed);
+    contents.on("did-finish-load", handleFinished);
+    contents.on("did-fail-load", handleFailed);
     void documentReady().then((ready) => {
       if (ready) handleFinished();
     });
   });
+  assertBossWindowOpen(window);
   const current = new URL(window.webContents.getURL());
   if (current.origin !== BOSS_RUNTIME_ORIGIN) {
     throw new Error("boss_runtime_origin_not_allowed");
   }
 }
 
+function suspendBossListCapture(): void {
+  diagnosticVisibleCards.clear();
+  captureGeneration += 1;
+  listCaptureEnabled = false;
+  readOnlyNetworkCapture?.navigate("");
+  readOnlyJobAccessById.clear();
+}
+
+async function startBossListCapture(window: BrowserWindow): Promise<number> {
+  // An explicit reopen of the same window is a new search permission, too.
+  const opening = ++captureGeneration;
+  if (!window.isVisible()) window.show();
+  if (!readOnlyNetworkCapture) {
+    readOnlyNetworkCapture = new BossReadOnlyNetworkCapture(
+      window.webContents.debugger,
+      BOSS_RUNTIME_ORIGIN,
+    );
+  }
+  if (!listCaptureEnabled)
+    readOnlyNetworkCapture.navigate(window.webContents.getURL());
+  listCaptureEnabled = true;
+  await readOnlyNetworkCapture.start();
+  assertBossWindowOpen(window);
+  return opening;
+}
+
 async function openBossReadOnly(): Promise<void> {
+  diagnosticVisibleCards.clear();
   if (!client) throw new Error("companion_not_ready");
   assertReadOnlyAccess(client.isPaired());
   stopConnectorPolling();
@@ -499,13 +613,7 @@ async function openBossReadOnly(): Promise<void> {
   readOnlyJobAccessById.clear();
   if (!bossWindow) bossWindow = createBossWindow();
   const runtimeWindow = bossWindow;
-  if (!readOnlyNetworkCapture) {
-    readOnlyNetworkCapture = new BossReadOnlyNetworkCapture(
-      runtimeWindow.webContents.debugger,
-      BOSS_RUNTIME_ORIGIN,
-    );
-  }
-  await readOnlyNetworkCapture.start();
+  await startBossListCapture(runtimeWindow);
   if (
     shouldLoadBossRuntimeOrigin(
       runtimeWindow.webContents.getURL(),
@@ -513,8 +621,7 @@ async function openBossReadOnly(): Promise<void> {
     )
   )
     await loadBossRuntimeOrigin(runtimeWindow);
-  if (runtimeWindow.isDestroyed() || bossWindow !== runtimeWindow)
-    throw new Error("boss_runtime_window_closed");
+  assertBossWindowOpen(runtimeWindow);
   const current = new URL(runtimeWindow.webContents.getURL());
   if (current.origin !== BOSS_RUNTIME_ORIGIN) {
     throw new Error("boss_runtime_origin_not_allowed");
@@ -1311,8 +1418,32 @@ async function inspectBossReadOnly(): Promise<{
   valueReason: string;
   capturedAt: string;
 }> {
-  if (!readOnlyMode || !stopped || !bossWindow)
+  if (
+    !readOnlyMode ||
+    !stopped ||
+    !bossWindow?.isVisible() ||
+    !listCaptureEnabled
+  )
     throw new Error("readonly_window_not_open");
+  const inspectedWindow = bossWindow;
+  const inspectedEpoch = diagnosticNavigationEpoch;
+  const inspectedGeneration = captureGeneration;
+  const inspectedUrl = bossWindow.webContents.getURL();
+  const requireCurrentPage = () => {
+    if (
+      !readOnlyMode ||
+      !stopped ||
+      bossWindow !== inspectedWindow ||
+      inspectedWindow.isDestroyed() ||
+      !inspectedWindow.isVisible() ||
+      inspectedWindow.isMinimized() ||
+      !listCaptureEnabled ||
+      inspectedEpoch !== diagnosticNavigationEpoch ||
+      inspectedGeneration !== captureGeneration ||
+      inspectedWindow.webContents.getURL() !== inspectedUrl
+    )
+      throw new Error("readonly_page_changed");
+  };
   const report = (await bossWindow.webContents.executeJavaScript(
     createBossReadOnlyDiagnosticScript(BOSS_RUNTIME_ORIGIN),
   )) as BossReadOnlyDiagnostic;
@@ -1329,7 +1460,17 @@ async function inspectBossReadOnly(): Promise<{
       ),
     )) as BossReadOnlyJobIndexProbe;
     const splitProbe = splitBossReadOnlyJobIndexProbe(jobIndexProbe);
+    requireCurrentPage();
     jobIndexSummary = splitProbe.summary;
+    diagnosticVisibleCards.clear();
+    if (
+      !jobIndexSummary.ready &&
+      readOnlyNetworkCapture?.getValidatedJobs() === null
+    )
+      diagnosticVisibleCards.store(
+        new URL(inspectedUrl),
+        splitProbe.visibleCards,
+      );
     readOnlyJobAccessById.clear();
     if (jobIndexSummary.ready) {
       for (const record of splitProbe.records) {
@@ -1338,6 +1479,9 @@ async function inspectBossReadOnly(): Promise<{
     }
   }
   let detailAccess: BossReadOnlyJobAccess | null = null;
+  let detailCard:
+    import("./connectors/boss/detail-identity").VisibleEmployerCard | null =
+    null;
   if (report.page_hint === "detail") {
     try {
       const current = new URL(bossWindow.webContents.getURL());
@@ -1345,15 +1489,43 @@ async function inspectBossReadOnly(): Promise<{
         /^\/job_detail\/([0-9A-Za-z_~-]{6,})\.html$/u,
       )?.[1];
       detailAccess = jobId ? (readOnlyJobAccessById.get(jobId) ?? null) : null;
+      const verified = detailAccess;
+      const matches = verified
+        ? (readOnlyNetworkCapture?.getLatestJobs() ?? []).filter(
+            (job) =>
+              job.job_id === verified.job_id &&
+              job.security_id === verified.security_id,
+          )
+        : [];
+      const record = matches.length === 1 ? matches[0] : null;
+      if (!record) detailAccess = null;
+      else
+        detailCard = {
+          id: record.job_id,
+          path: current.pathname,
+          title: record.title,
+          company: record.company,
+        };
+      if (!detailAccess) detailCard = diagnosticVisibleCards.get(current);
     } catch {
       detailAccess = null;
+      detailCard = null;
     }
   }
   const valueProbe = (await bossWindow.webContents.executeJavaScript(
-    createBossReadOnlyValueProbeScript(BOSS_RUNTIME_ORIGIN, detailAccess),
+    createBossReadOnlyValueProbeScript(
+      BOSS_RUNTIME_ORIGIN,
+      detailAccess,
+      detailCard,
+      true,
+    ),
   )) as BossReadOnlyValueProbe;
   if (valueProbe.search && jobIndexSummary) {
     Object.assign(valueProbe.search, {
+      first_disclosed_company_source:
+        jobIndexSummary.first_disclosed_company_source,
+      first_disclosed_company_matches_link:
+        jobIndexSummary.first_disclosed_company_matches_link,
       api_resource_candidate_count: jobIndexSummary.resource_candidate_count,
       api_allowed_resource_count: jobIndexSummary.allowed_resource_count,
       api_request_count: jobIndexSummary.request_count,
@@ -1368,6 +1540,10 @@ async function inspectBossReadOnly(): Promise<{
       api_query_parameter_names: jobIndexSummary.query_parameter_names,
       api_unknown_query_parameter_names:
         jobIndexSummary.unknown_query_parameter_names,
+      api_network_page_method_counts:
+        networkTelemetry?.page_method_counts ?? null,
+      api_network_listed_description_count:
+        networkTelemetry?.listed_description_count ?? null,
       api_network_allowed_request_count:
         networkTelemetry?.allowed_request_count ?? 0,
       api_network_accepted_response_count:
@@ -1384,6 +1560,7 @@ async function inspectBossReadOnly(): Promise<{
     app.getPath("userData"),
     "boss-readonly-diagnostic.json",
   );
+  requireCurrentPage();
   const capturedAt = new Date().toISOString();
   writeFileSync(
     reportPath,
@@ -1417,16 +1594,17 @@ async function openBoss(): Promise<void> {
   if (!client.isPaired()) throw new Error("companion_not_paired");
   const access = await client.readiness();
   assertConnectorAccess(client.isPaired(), LOCAL_BOSS_COMPATIBLE, access);
-  await readOnlyNetworkCapture?.stop();
-  readOnlyNetworkCapture = null;
   if (!bossWindow) bossWindow = createBossWindow();
+  const runtimeWindow = bossWindow;
+  await startBossListCapture(runtimeWindow);
   if (
     shouldLoadBossRuntimeOrigin(
-      bossWindow.webContents.getURL(),
+      runtimeWindow.webContents.getURL(),
       BOSS_RUNTIME_ORIGIN,
     )
   )
-    await loadBossRuntimeOrigin(bossWindow);
+    await loadBossRuntimeOrigin(runtimeWindow);
+  assertBossWindowOpen(runtimeWindow);
   connector?.resume();
   await connector?.openSearch({
     keywords: [],
@@ -1437,13 +1615,14 @@ async function openBoss(): Promise<void> {
     education: null,
     excluded_companies: [],
   });
+  assertBossWindowOpen(runtimeWindow);
   ensureCommandExecutor();
   stopped = false;
   readOnlyMode = false;
   readOnlyPositionContext = null;
   connectorState = "ready";
-  bossWindow.show();
-  bossWindow.focus();
+  runtimeWindow.show();
+  runtimeWindow.focus();
   desktopState.update({
     connectorState,
     bossWindowState: "ready",
@@ -1454,8 +1633,12 @@ async function openBoss(): Promise<void> {
 async function openBossWorkspace(): Promise<void> {
   if (!client || !client.isPaired())
     throw new Error("desktop_service_not_connected");
+  await headlessSearchWorker.reopenLogin();
   if (!bossWindow) bossWindow = createBossWindow();
   const runtimeWindow = bossWindow;
+  const opening = await startBossListCapture(runtimeWindow);
+  const isCurrent = () => opening === captureGeneration;
+  if (!isCurrent()) return;
   if (
     shouldLoadBossRuntimeOrigin(
       runtimeWindow.webContents.getURL(),
@@ -1464,6 +1647,8 @@ async function openBossWorkspace(): Promise<void> {
   ) {
     await loadBossRuntimeOrigin(runtimeWindow);
   }
+  if (!isCurrent()) return;
+  assertBossWindowOpen(runtimeWindow);
   runtimeWindow.show();
   runtimeWindow.focus();
   connector?.resumeReadOnly();
@@ -1471,9 +1656,24 @@ async function openBossWorkspace(): Promise<void> {
     ReturnType<BossConnector["detectCapability"]>
   > | null = null;
   try {
-    capability = (await connector?.detectCapability()) ?? null;
+    capability =
+      (await connector?.detectCapability(() =>
+        assertSearchCurrent(isCurrent),
+      )) ?? null;
   } catch {
     capability = null;
+  }
+  if (!isCurrent()) return;
+  assertBossWindowOpen(runtimeWindow);
+  if (capability?.kind === "captcha" || capability?.kind === "risk_control") {
+    headlessSearchWorker.block(false);
+    // Revoke before any readiness I/O: later ticks cannot reuse this opening.
+    suspendBossListCapture();
+    stopConnectorPolling();
+    connector?.stop();
+    connectorState = capability.kind === "captcha" ? "challenge" : "paused";
+    desktopState.update({ connectorState, bossWindowState: "paused" });
+    return;
   }
   if (capability?.kind === "login_required") {
     stopConnectorPolling();
@@ -1486,6 +1686,8 @@ async function openBossWorkspace(): Promise<void> {
     return;
   }
   const readiness = await client.readiness();
+  if (!isCurrent()) return;
+  assertBossWindowOpen(runtimeWindow);
   desktopState.update({
     emergencyStopped: Boolean(readiness.emergency_stopped),
   });
@@ -1495,7 +1697,7 @@ async function openBossWorkspace(): Promise<void> {
     readiness.local_compatibility_override &&
     BOSS_AUTOMATION_WRITES_ENABLED &&
     capability &&
-    !["captcha", "risk_control", "unknown"].includes(capability.kind)
+    capability.kind !== "unknown"
   ) {
     connector?.resume();
     ensureCommandExecutor();
@@ -1509,12 +1711,14 @@ async function openBossWorkspace(): Promise<void> {
   } else {
     stopConnectorPolling();
     connector?.stop();
-    connectorState = capability?.kind === "captcha" ? "challenge" : "paused";
+    connectorState = "paused";
     desktopState.update({ connectorState, bossWindowState: "paused" });
   }
 }
 
 async function emergencyStop(): Promise<void> {
+  const headlessStopped = headlessSearchWorker.cancel();
+  suspendBossListCapture();
   stopConnectorPolling();
   connector?.stop();
   connectorState = "stopped";
@@ -1540,6 +1744,7 @@ async function emergencyStop(): Promise<void> {
   } catch {
     backendState = "后端不可用；本地停止仍然有效";
   }
+  await headlessStopped;
 }
 
 function stopConnectorPolling(): void {
@@ -1548,33 +1753,98 @@ function stopConnectorPolling(): void {
   connectorPageScheduler.cancelPending();
 }
 
+// Bind one search to this opening of the visible workspace. A hide/takeover
+// followed by a reopen cannot revive an old claim or the rest of its batch.
+function bindSearchWindow(): () => boolean {
+  const window = bossWindow;
+  const generation = pollingGeneration;
+  const capture = captureGeneration;
+  return () =>
+    !!window &&
+    window === bossWindow &&
+    !window.isDestroyed() &&
+    window.isVisible() &&
+    !window.isMinimized() &&
+    listCaptureEnabled &&
+    generation === pollingGeneration &&
+    capture === captureGeneration &&
+    !isQuitting &&
+    !desktopState.get().emergencyStopped;
+}
+
+function assertSearchCurrent(isCurrent: () => boolean): void {
+  if (!isCurrent()) throw new Error("search_window_revoked");
+}
+
+async function pollHeadlessSearch(): Promise<void> {
+  const activeClient = client;
+  if (!activeClient) return;
+  await headlessSearchWorker.poll(
+    activeClient,
+    () =>
+      client === activeClient &&
+      !bossWindow &&
+      !isQuitting &&
+      !desktopState.get().emergencyStopped,
+  );
+}
+
 async function goalSearchTick(): Promise<void> {
+  if (!bossWindow) {
+    await pollHeadlessSearch();
+    return;
+  }
   if (
     !stopped ||
     isQuitting ||
     !client ||
     !connector ||
+    !listCaptureEnabled ||
     !bossWindow?.isVisible()
   )
     return;
   const activeClient = client;
   const activeConnector = connector;
+  const windowCurrent = bindSearchWindow();
   const isCurrent = () =>
-    !isQuitting && client === activeClient && connector === activeConnector;
+    stopped &&
+    windowCurrent() &&
+    client === activeClient &&
+    connector === activeConnector;
+  const stopForAccessCheck = () => {
+    if (!isCurrent()) return;
+    headlessSearchWorker.block(false);
+    // Revoke this opening, not just this tick. A cleared challenge is not
+    // permission to resume claiming tasks; the user must reopen the workspace.
+    suspendBossListCapture();
+    activeConnector.stop();
+    connectorState = "paused";
+  };
   await connectorPageScheduler.poll("command", isCurrent, async () => {
     try {
-      const capability = await activeConnector.detectCapability();
-      if (
-        ["login_required", "captcha", "risk_control", "unknown"].includes(
-          capability.kind,
-        )
-      )
+      const capability = await activeConnector.detectCapability(() =>
+        assertSearchCurrent(isCurrent),
+      );
+      if (!isCurrent()) return;
+      if (capability.kind === "captcha" || capability.kind === "risk_control") {
+        stopForAccessCheck();
+        return;
+      }
+      if (capability.kind === "login_required" || capability.kind === "unknown")
         return;
       const command = await activeClient.claim(true);
-      if (!command || !isCurrent() || command.kind !== "open_search") return;
+      if (!command || command.kind !== "open_search") return;
+      if (!isCurrent()) {
+        await activeClient.result(
+          command.id,
+          "failed",
+          "connector_fail_closed:search_window_revoked",
+        );
+        return;
+      }
       activeConnector.resumeReadOnly();
       ensureCommandExecutor();
-      await commandExecutor?.execute(command);
+      await commandExecutor?.execute(command, isCurrent, stopForAccessCheck);
     } catch {
       /* Persisted command lease settles uncertainty on the backend. */
     }
@@ -1588,6 +1858,8 @@ async function commandTick(): Promise<void> {
   const activeConnector = connector;
   const activeExecutor = commandExecutor;
   const generation = pollingGeneration;
+  const opening = captureGeneration;
+  const windowCurrent = bindSearchWindow();
   const isCurrent = () =>
     !stopped &&
     !isQuitting &&
@@ -1596,14 +1868,37 @@ async function commandTick(): Promise<void> {
     connector === activeConnector &&
     commandExecutor === activeExecutor;
   await connectorPageScheduler.poll("command", isCurrent, async () => {
+    let search = false;
     try {
       const command = await activeClient.claim();
-      if (!isCurrent()) return;
+      if (!isCurrent()) {
+        if (command?.kind === "open_search")
+          await activeClient.result(
+            command.id,
+            "failed",
+            "connector_fail_closed:search_window_revoked",
+          );
+        return;
+      }
       backendState = "已连接";
       if (!command) return;
-      const outcome = await activeExecutor.execute(command);
+      search = command.kind === "open_search";
+      const searchCurrent = () => isCurrent() && windowCurrent();
+      const outcome = await activeExecutor.execute(
+        command,
+        searchCurrent,
+        () => {
+          if (!searchCurrent()) return;
+          headlessSearchWorker.block(false);
+          suspendBossListCapture();
+          stopConnectorPolling();
+          activeConnector.stop();
+          connectorState = "paused";
+        },
+      );
       if (
         outcome.shouldPause &&
+        (!search || (isCurrent() && opening === captureGeneration)) &&
         client === activeClient &&
         connector === activeConnector
       ) {
@@ -1612,7 +1907,7 @@ async function commandTick(): Promise<void> {
         connectorState = "paused";
       }
     } catch {
-      if (!isCurrent()) return;
+      if (!isCurrent() || (search && opening !== captureGeneration)) return;
       backendState = "后端或认证不可用";
       stopConnectorPolling();
       activeConnector.stop();
@@ -1640,10 +1935,13 @@ async function heartbeatTick(): Promise<void> {
   const activeClient = client;
   const activeConnector = connector;
   const generation = pollingGeneration;
+  const opening = captureGeneration;
   const isSameConnection = () =>
     !isQuitting && client === activeClient && connector === activeConnector;
   const isCurrent = () =>
-    isSameConnection() && generation === pollingGeneration;
+    isSameConnection() &&
+    generation === pollingGeneration &&
+    opening === captureGeneration;
   try {
     if (!LOCAL_BOSS_COMPATIBLE) {
       stopConnectorPolling();
@@ -1661,7 +1959,10 @@ async function heartbeatTick(): Promise<void> {
         ? await connectorPageScheduler.poll(
             "heartbeat",
             () => !stopped && isCurrent(),
-            () => activeConnector.detectCapability(),
+            () =>
+              activeConnector.detectCapability(() =>
+                assertSearchCurrent(isCurrent),
+              ),
           )
         : null;
     if (!isCurrent() || (scheduledCapability && !scheduledCapability.ran))
@@ -1680,14 +1981,27 @@ async function heartbeatTick(): Promise<void> {
         connectorState = "login_required";
       else connectorState = "ready";
       if (connectorState !== "ready") {
+        if (
+          capability.kind === "captcha" ||
+          capability.kind === "risk_control"
+        ) {
+          headlessSearchWorker.block(false);
+          suspendBossListCapture();
+        }
         stopConnectorPolling();
         activeConnector?.stop();
       }
     }
     const reportedGeneration = pollingGeneration;
+    const reportedOpening = captureGeneration;
     await activeClient.heartbeat(connectorState, capability?.reason);
     const currentReadiness = await activeClient.readiness();
-    if (!isSameConnection() || reportedGeneration !== pollingGeneration) return;
+    if (
+      !isSameConnection() ||
+      reportedGeneration !== pollingGeneration ||
+      reportedOpening !== captureGeneration
+    )
+      return;
     backendState = "已连接";
     desktopState.update({
       phase: "ready",
@@ -1809,14 +2123,18 @@ function handleTrusted(
 }
 
 async function clearBossSession(): Promise<void> {
+  headlessSearchWorker.block();
+  const headlessStopped = headlessSearchWorker.cancel();
+  suspendBossListCapture();
   stopConnectorPolling();
   connector?.stop();
-  await connector?.clearSession();
+  await headlessStopped;
+  await clearBossSessionData(
+    session.fromPartition(BOSS_PARTITION, { cache: true }),
+  );
   messageSyncCursor.clear();
   commandExecutor = null;
-  allowBossWindowClose = true;
   bossWindow?.destroy();
-  allowBossWindowClose = false;
   await client
     ?.event(randomUUID(), "session_cleared", {})
     .catch(() => undefined);
@@ -1827,6 +2145,8 @@ async function clearBossSession(): Promise<void> {
 }
 
 function takeOverBoss(): void {
+  headlessSearchWorker.block();
+  suspendBossListCapture();
   stopConnectorPolling();
   connector?.takeOver();
   connectorState = "paused";
@@ -1891,7 +2211,10 @@ async function prepareRuntimeConfiguration(): Promise<void> {
     return;
   }
   if (!app.isPackaged) {
-    runtimeEnvironmentPath = path.join(configuredRuntime.runtimeDirectory, ".env.example");
+    runtimeEnvironmentPath = path.join(
+      configuredRuntime.runtimeDirectory,
+      ".env.example",
+    );
     assertRuntimeConfig(runtimeEnvironmentPath);
     return;
   }
@@ -2190,6 +2513,8 @@ function registerIpc(): void {
 async function runSafeQuit(): Promise<void> {
   if (safeQuitStarted) return;
   safeQuitStarted = true;
+  const headlessStopped = headlessSearchWorker.cancel();
+  suspendBossListCapture();
   isQuitting = true;
   stopConnectorPolling();
   desktopState.update({
@@ -2198,6 +2523,7 @@ async function runSafeQuit(): Promise<void> {
     safeMessage: "正在安全结束进行中的自动化动作…",
     availableActions: [],
   });
+  await headlessStopped;
   await connectorPageScheduler.waitForIdle();
   connector?.stop();
   if (client?.isPaired()) {
@@ -2216,9 +2542,7 @@ async function runSafeQuit(): Promise<void> {
       return;
     }
   }
-  allowBossWindowClose = true;
   bossWindow?.destroy();
-  allowBossWindowClose = false;
   try {
     await runtimeManager?.stop();
   } catch {

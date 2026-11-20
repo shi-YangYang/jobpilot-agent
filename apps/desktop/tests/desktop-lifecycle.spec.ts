@@ -38,7 +38,13 @@ describe("desktop lifecycle", () => {
       source.indexOf("async function runSafeQuit"),
       source.indexOf("function createTray"),
     );
-    const stopClaiming = safeQuit.indexOf("stopped = true");
+    const stopClaiming = safeQuit.indexOf("stopConnectorPolling();");
+    const polling = source.slice(
+      source.indexOf("function stopConnectorPolling()"),
+      source.indexOf("function bindSearchWindow()"),
+    );
+    expect(polling).toContain("stopped = true");
+    expect(polling).toContain("connectorPageScheduler.cancelPending()");
     const waitForIdle = safeQuit.indexOf(
       "connectorPageScheduler.waitForIdle()",
     );

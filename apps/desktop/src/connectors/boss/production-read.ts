@@ -1,11 +1,13 @@
-import type { DiscoveredJob } from "../../contracts";
+import { runtimeDetailMetadata, runtimeOwnedDescription } from "./detail-metadata";
+import type { DiscoveredJob, SearchReadCounts } from "../../contracts";
 import type { ConversationContext } from "../connector";
-import type { BossReadOnlyJobCandidate } from "./read-only-job-index";
+import { runtimeDetailIdentity, runtimeVisibleEmployer, type VisibleEmployerCard } from "./detail-identity";
+import type { BossReadOnlyJobCandidate, BossSearchCandidate } from "./read-only-job-index";
 import { runtimeVisibleFunction, selectors } from "./selectors";
 
-export interface BossProductionSearchRead {
+export interface BossProductionSearchRead extends SearchReadCounts {
+  failure: string | null;
   jobs: DiscoveredJob[];
-  indexed_job_count: number;
 }
 
 const runtimeValueHelpers = `
@@ -88,7 +90,7 @@ const runtimeValueHelpers = `
 
 export function createBossProductionSearchReadScript(
   runtimeOrigin: string,
-  capturedCandidates: BossReadOnlyJobCandidate[],
+  capturedCandidates: BossSearchCandidate[] | null,
   limit: number,
 ): string {
   const safeLimit = Math.max(0, Math.min(Math.trunc(limit), 50));
@@ -104,11 +106,12 @@ export function createBossProductionSearchReadScript(
     const fixtureCards = visibleAll(roots[0], '[data-jobpilot="job-card"]');
     const realCards = visibleAll(roots[0], '.job-card-wrap');
     const fixtureMode = fixtureCards.length > 0;
-    const capturedIndexAvailable = !fixtureMode && captured.length > 0;
-    const cards = (fixtureMode ? fixtureCards : realCards).slice(0, ${String(safeLimit)});
-    if (cards.length === 0) throw new Error('search_records_missing');
+    const capturedIndexAvailable = !fixtureMode && captured !== null;
+    const visibleCards = fixtureMode ? fixtureCards : realCards;
+    const cards = visibleCards.slice(0, ${String(safeLimit)});
+    let failure = cards.length ? null : 'search_records_missing';
     const accessIds = new Set();
-    const jobs = cards.map((card) => {
+    const parseCard = (card) => {
       const links = visibleAll(card, 'a[href*="/job_detail/"]');
       const link = links.find((candidate) => {
         try { return /^\\/job_detail\\/[0-9A-Za-z_~-]{6,}\\.html$/u.test(new URL(candidate.href, current.href).pathname); }
@@ -134,12 +137,12 @@ export function createBossProductionSearchReadScript(
         !company ? 'company' : '',
         !locationValue ? 'location' : '',
       ].filter(Boolean);
-      if (missingFields.length > 0) throw new Error('job_card_incomplete:' + missingFields.join('.'));
       if (capturedIndexAvailable) {
         const matches = captured.filter((candidate) => candidate.job_id === external_id && normalizeIdentity(candidate.title) === normalizeIdentity(title) && normalizeIdentity(candidate.company) === normalizeIdentity(company));
-        if (matches.length !== 1 || typeof matches[0].security_id !== 'string' || matches[0].security_id.length < 16 || matches[0].security_id.length > 512) throw new Error('search_identity_not_indexed');
+        if (matches.length !== 1 || (matches[0].list_only !== true && (typeof matches[0].security_id !== 'string' || matches[0].security_id.length < 16 || matches[0].security_id.length > 512))) throw new Error('search_identity_not_indexed');
         accessIds.add(external_id);
       }
+      if (missingFields.length > 0) throw new Error('job_card_incomplete:' + missingFields.join('.'));
       return {
         external_id,
         source_url: current.origin + source.pathname,
@@ -151,15 +154,42 @@ export function createBossProductionSearchReadScript(
         experience,
         education,
       };
-    });
-    if (capturedIndexAvailable && accessIds.size !== jobs.length) throw new Error('search_index_incomplete');
-    return { jobs, indexed_job_count: jobs.length };
+    };
+    const jobs = [];
+    let anonymousSkipped = 0;
+    for (const card of cards) {
+      // An explicitly undisclosed employer is not a detail candidate. Do not
+      // inspect its link, infer the company, or navigate to its detail page.
+      if (!fixtureMode && visibleAll(card, '.boss-info.is-anonymous').length > 0) {
+        anonymousSkipped++;
+        continue;
+      }
+      try {
+        jobs.push(parseCard(card));
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : '';
+        failure ??= /^(job_link_invalid|job_origin_not_allowed|search_identity_not_indexed|job_card_incomplete:[a-z.]+)$/u.test(reason) ? reason : 'search_card_invalid';
+      }
+    }
+    if (capturedIndexAvailable && accessIds.size !== cards.length - anonymousSkipped) failure ??= 'search_index_incomplete';
+    return {
+      failure,
+      jobs: failure ? [] : jobs,
+      visible_job_count: visibleCards.length,
+      ...(anonymousSkipped ? { anonymous_skipped_count: anonymousSkipped } : {}),
+      protocol_job_count: capturedIndexAvailable ? captured.length : null,
+      indexed_job_count: capturedIndexAvailable ? accessIds.size : null,
+    };
   })()`;
 }
 
 export function createBossProductionDetailReadScript(
   runtimeOrigin: string,
-  detailAccess: { job_id: string; security_id: string } | null,
+  detailAccess: Pick<
+    BossReadOnlyJobCandidate,
+    "job_id" | "security_id" | "title" | "company"
+  > | null,
+  visibleCard: VisibleEmployerCard | null = null,
 ): string {
   return `(async () => {
     const visible = ${runtimeVisibleFunction};
@@ -176,16 +206,27 @@ export function createBossProductionDetailReadScript(
     const external_id = fixtureId || pageJobId;
     if (!external_id || (detailAccess && detailAccess.job_id !== external_id)) throw new Error('detail_identity_invalid');
     const title = firstText(document, ['[data-field="title"]', '.job-primary .name h1', '.job-primary h1', '.job-primary .name']);
-    const company = firstText(document, ['[data-field="company"]', '.job-detail-company .company-name']);
+    ${runtimeVisibleEmployer}
+    const sidebar = findDetailCompany();
+    const displayedCompany = sidebar.brand;
     const salaryElement = firstVisible(document, ['[data-field="salary"]', '.job-primary .salary']);
     const salary = salaryRange(salaryElement);
-    const primaryMetadata = visibleAll(document, '.job-primary .text-desc').map(textOf).filter(Boolean);
-    const locationValue = firstText(document, ['[data-field="location"]']) || primaryMetadata[0] || '';
-    const experience = firstText(document, ['[data-field="experience"]']) || primaryMetadata[1] || '';
-    const education = firstText(document, ['[data-field="education"]']) || primaryMetadata[2] || '';
-    if (!title || !company || !locationValue || !experience || !education) throw new Error('detail_metadata_incomplete');
-    const realDescriptions = visibleAll(document, '.job-detail-section .job-sec-text');
-    const sections = visibleAll(document, '.job-detail-section');
+    ${runtimeDetailMetadata}
+    const { location: locationValue, experience, education } = readDetailMetadata();
+    const card = ${JSON.stringify(visibleCard)};
+    const employerProof = resolveVisibleEmployer(card, pageJobId, title, displayedCompany);
+    const company = employerProof.company;
+    // An already identified search card can carry unknown optional requirements. A
+    // standalone detail read stays strict; missing requirements never enable a GET.
+    const cardVerified = !!(card && company && external_id === pageJobId);
+    const missing = Object.entries({ title, company, city: locationValue, ...(cardVerified ? {} : { exp: experience, edu: education }) }).filter(([,value]) => !value).map(([name]) => name);
+    if (missing.length === 1 && missing[0] === 'company') throw new Error('detail_missing:company:' + employerProof.reason);
+    if (missing.length) throw new Error('detail_missing:' + missing.join('.'));
+    ${runtimeOwnedDescription}
+    const detailOwner = roots.length === 1 ? roots[0] : null;
+    const exact = exactDescription(detailOwner);
+    const realDescriptions = visibleAll(document, '.job-detail-section .job-sec-text').filter(e => owned(e, detailOwner));
+    const sections = visibleAll(document, '.job-detail-section').filter(e => owned(e, detailOwner));
     const categoryForHeading = (heading) => {
       if (/职位描述|岗位描述|工作内容|工作职责|岗位职责/u.test(heading)) return 'description';
       if (/职位要求|任职要求|岗位要求/u.test(heading)) return 'requirements';
@@ -201,16 +242,20 @@ export function createBossProductionDetailReadScript(
       const prior = headings.filter((heading) => Boolean(heading.compareDocumentPosition(description) & Node.DOCUMENT_POSITION_FOLLOWING)).at(-1);
       return ['description', 'requirements', 'detail'].includes(categoryForHeading(textOf(prior || null)));
     });
-    const labelled = sections.flatMap((section) => /职位描述|职位要求/u.test(textOf(section)) ? visibleAll(section, '.job-sec-text') : []);
-    const keywordLinked = sections.flatMap((section) => visibleAll(section, '.job-keyword-list').length === 1 ? visibleAll(section, '.job-sec-text') : []);
+    const labelled = sections.flatMap((section) => /职位描述|职位要求/u.test(textOf(section)) ? realDescriptions.filter(e => e.closest('.job-detail-section') === section) : []);
+    const keywordLinked = sections.flatMap((section) => visibleAll(section, '.job-keyword-list').length === 1 ? realDescriptions.filter(e => e.closest('.job-detail-section') === section) : []);
     const selected = fixtureDescriptions.length === 1 ? fixtureDescriptions[0]
+      : exact.labelled ? exact.element
       : semantic.length === 1 ? semantic[0]
         : preceding.length === 1 ? preceding[0]
           : labelled.length === 1 ? labelled[0]
             : keywordLinked.length === 1 ? keywordLinked[0]
               : realDescriptions.length === 1 ? realDescriptions[0] : null;
-    let jd_text = textOf(selected);
-    if ((jd_text.length < 40 || jd_text.length > 20000) && detailAccess && detailAccess.security_id.length >= 16 && detailAccess.security_id.length <= 512) {
+    let jd_text = renderedDescription(selected);
+    const fromRegistration = !!(sidebar.registration && employerProof.reason === 'public_title' && detailAccess &&
+      detailAccess.company === company && detailAccess.title === title && detailAccess.job_id === pageJobId);
+    if (experience && education && detailAccess && (displayedCompany || fromRegistration)) {
+      if (!pageJobId || pageJobId !== detailAccess.job_id || normalizeIdentity(detailAccess.title) !== normalizeIdentity(title) || detailAccess.security_id.length < 16 || detailAccess.security_id.length > 512) throw new Error('detail_identity_invalid');
       const apiUrl = new URL('/wapi/zpgeek/job/detail.json', current.origin);
       apiUrl.searchParams.set('securityId', detailAccess.security_id);
       const response = await fetch(apiUrl.href, { method: 'GET', credentials: 'same-origin', cache: 'no-store', redirect: 'error', headers: { accept: 'application/json' }, signal: typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(10000) : undefined });
@@ -221,8 +266,12 @@ export function createBossProductionDetailReadScript(
       const apiJobId = info && typeof info.encryptJobId === 'string' ? info.encryptJobId.trim() : '';
       const apiDescription = info && typeof info.postDescription === 'string' ? info.postDescription.trim() : '';
       if (payload.code !== 0) throw new Error('detail_api_status_invalid');
-      if (normalizeIdentity(apiTitle) !== normalizeIdentity(title)) throw new Error('detail_api_title_mismatch');
-      if (apiJobId && apiJobId !== external_id) throw new Error('detail_api_job_id_mismatch');
+      const identity = (${runtimeDetailIdentity})(
+        { id: pageJobId, title, company, description: selected === exact.element ? jd_text : '' },
+        { id: apiJobId, title: apiTitle, company: payload.zpData?.brandComInfo?.brandName, description: apiDescription },
+        true, fromRegistration);
+      if (identity.title !== 'matched') throw new Error('detail_api_title_mismatch');
+      if (!identity.accepted) throw new Error('detail_api_job_id_mismatch');
       if (apiDescription.length < 1 || apiDescription.length > 20000) throw new Error('detail_api_description_invalid:' + apiDescription.length);
       jd_text = apiDescription;
     }
@@ -236,8 +285,8 @@ export function createBossProductionDetailReadScript(
       location: locationValue,
       salary_min: salary?.[0] ?? null,
       salary_max: salary?.[1] ?? null,
-      experience,
-      education,
+      experience: experience || null,
+      education: education || null,
     };
   })()`;
 }

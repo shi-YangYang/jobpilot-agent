@@ -256,10 +256,32 @@ class ActionClaim(AutomationModel):
     device_id: str = Field(min_length=1, max_length=120)
 
 
+class SearchReadCounts(AutomationModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    visible_job_count: int = Field(ge=0, le=10000)
+    protocol_job_count: int | None = Field(ge=0, le=100)
+    indexed_job_count: int | None = Field(ge=0, le=50)
+    anonymous_skipped_count: int = Field(default=0, ge=0, le=50)
+
+    @model_validator(mode="after")
+    def consistent(self) -> SearchReadCounts:
+        if self.anonymous_skipped_count + (self.indexed_job_count or 0) > self.visible_job_count:
+            raise ValueError("匿名跳过数与已核对数不能超过页面岗位数。")
+        if (self.protocol_job_count is None) != (self.indexed_job_count is None):
+            raise ValueError("协议计数和身份匹配计数必须来自同一次已读取列表。")
+        if self.indexed_job_count is not None and (
+            self.indexed_job_count > min(self.visible_job_count, self.protocol_job_count or 0)
+        ):
+            raise ValueError("身份匹配数超过可核对的岗位数量。")
+        return self
+
+
 class ActionResult(AutomationModel):
     status: Literal["succeeded", "failed", "unknown"]
     result_code: str = Field(min_length=1, max_length=80)
     safe_error: str | None = Field(default=None, max_length=300)
+    search_read: SearchReadCounts | None = None
 
 
 class ConversationMessageRead(AutomationModel):

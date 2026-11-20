@@ -1278,6 +1278,7 @@ export interface components {
       result_code: string
       /** Safe Error */
       safe_error?: string | null
+      search_read?: components['schemas']['SearchReadCounts'] | null
       /**
        * Status
        * @enum {string}
@@ -2708,6 +2709,20 @@ export interface components {
       provider: string
       /** Using Fake */
       using_fake: boolean
+    }
+    /** SearchReadCounts */
+    SearchReadCounts: {
+      /**
+       * Anonymous Skipped Count
+       * @default 0
+       */
+      anonymous_skipped_count: number
+      /** Indexed Job Count */
+      indexed_job_count: number | null
+      /** Protocol Job Count */
+      protocol_job_count: number | null
+      /** Visible Job Count */
+      visible_job_count: number
     }
     /** SearchTaskRead */
     SearchTaskRead: {

@@ -577,3 +577,58 @@ async def test_legacy_plan_prompt_only_changed_for_its_recorded_operation(client
     async with SessionFactory() as session:
         saved = (await session.scalars(select(AgentMessage.body))).all()
         assert saved == [label, label]
+
+@pytest.mark.parametrize("protocol_count, metadata_failure", [(None, False), (0, False), (None, True)])
+async def test_chat_reports_current_search_read_without_inventing_zero_jobs(client, protocol_count, metadata_failure):
+    from app.automation.schemas import SearchReadCounts
+    from app.automation.service import claim_action, complete_action
+    from app.core.config import get_settings
+    from app.models import PlatformPosition, Position
+
+    runner = await worker(ControlledProvider([
+        {"action": "search", "scope": SCOPE, "turn_intent": "execute", "summary": "开始搜索"}
+    ]))
+    gid = await conversation(client)
+    assert (await send(client, gid, "帮我搜索上海的 Python 岗位")).status_code == 200
+    await runner.tick()
+    async with SessionFactory() as session:
+        settings = get_settings()
+        action = await claim_action(session, settings, "synthetic", goal_search_only=True)
+        assert action is not None
+        # Prior results linked to the same task are not evidence of a read in this run.
+        previous = Position(jd_text="旧的合成岗位详情", title="Python")
+        session.add(previous)
+        await session.flush()
+        session.add(PlatformPosition(
+            position_id=previous.id, platform="boss", external_id_digest="a" * 64,
+            external_id="synthetic-old", source_url="https://example.invalid/synthetic",
+            source_task_ids=[str(action.payload["search_task_id"])],
+        ))
+        await session.commit()
+        await complete_action(session, settings, action.id, device_id="synthetic", status="failed" if metadata_failure else "succeeded",
+            result_code=("connector_fail_closed:detail_missing:company.edu" if metadata_failure else "bounded_search_completed"), safe_error=None, search_read=SearchReadCounts(
+                visible_job_count=15, protocol_job_count=protocol_count, indexed_job_count=protocol_count, anonymous_skipped_count=3,
+            ))
+    await runner.tick()
+    state = await read(client, gid)
+    assert state["position_ids"] == []
+    assert state["observations"][-1]["search_read"]["protocol_job_count"] == protocol_count
+    message = (await client.get(f"/api/goals/{gid}/messages")).json()[-1]["body"]
+    assert "3 个岗位未公开公司，已跳过，未打开详情。" in message
+    assert "页面显示 15 个岗位" in message
+    assert ("没有取得可核对的接口列表" if protocol_count is None else "接口列表有 0 条") in message
+    assert "不能据此判断是否有匹配岗位" in message
+    if metadata_failure:
+        assert "岗位详情资料不足（公司、学历），未采用该岗位。" in message
+
+
+def test_public_document_summary_reports_only_confirmed_results():
+    from app.agent.service import _document_read_summary
+
+    assert _document_read_summary("public_docs_partial:2:1:truncated") == (
+        "已核实 2 份完整职位描述，另有 1 份未采用。原因：页面只提供了部分正文。"
+    )
+    assert "已核实 0 份" in (_document_read_summary("public_docs_unavailable:0:3:empty") or "")
+    assert "岗位或公司无法核对" in (_document_read_summary("public_docs_partial:1:2:identity") or "")
+    assert _document_read_summary("public_docs_unavailable:1:1:empty") is None
+    assert _document_read_summary("connector_fail_closed:page_blocked") is None
